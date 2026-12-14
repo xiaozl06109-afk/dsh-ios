@@ -1,0 +1,61 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+          node -v
+          npm -v
+          ruby -v
+
+      - name: Install build dependencies
+        run: |
+          brew install meson ninja lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          gem install xcodeproj --no-document
+
+      - name: Build iSH-ARM64 emulator
+        run: make emulator
+
+      - name: Build guest rootfs (Alpine + Node + dsh)
+        run: make rootfs
+
+      - name: Generate Xcode project
+        run: make project
+
+      - name: Build DSH.app (unsigned)
+        run: |
+          xcodebuild -project DSH.xcodeproj -scheme DSH -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry DSH-unsigned.ipa Payload
+          ls -lh DSH-unsigned.ipa
+          shasum -a 256 DSH-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DSH-unsigned-ipa
+          path: DSH-unsigned.ipa
+          retention-days: 7

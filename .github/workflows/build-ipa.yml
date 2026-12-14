@@ -3,6 +3,10 @@ name: Build unsigned IPA
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: read
+
 jobs:
   build:
     runs-on: macos-15
@@ -59,3 +63,11 @@ jobs:
           name: DSH-unsigned-ipa
           path: DSH-unsigned.ipa
           retention-days: 7
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: DSH-unsigned.ipa
+          token: ${{ secrets.GITHUB_TOKEN }}

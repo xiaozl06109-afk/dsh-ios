@@ -23,7 +23,8 @@ void do_uname(struct uname *uts) {
 
     memset(uts, 0, sizeof(struct uname));
     strcpy(uts->system, "Linux");
-    strcpy(uts->hostname, hostname);
+    strncpy(uts->hostname, hostname, UNAME_LENGTH - 1);
+    uts->hostname[UNAME_LENGTH - 1] = '\0';
     strcpy(uts->release, "4.20.69-ish");
     snprintf(uts->version, sizeof(uts->version), "%s %s %s", uname_version, __DATE__, __TIME__);
 #if defined(GUEST_ARM64)

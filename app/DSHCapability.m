@@ -85,8 +85,8 @@ NSString *DSHCapabilityStateName(DSHCapabilityState state) {
     // Phase 0 ships the one capability that needs no permission and no user
     // data, so the whole path can be proven before anything sensitive lands.
     [self registerCapability:[[DSHCapability alloc] initWithIdentifier:@"device.info"
-                                                                title:@"Device information"
-                                                              details:@"Model, iOS version, locale, battery and thermal state."
+                                                                title:@"设备信息"
+                                                              details:@"机型、iOS 版本、语言地区、电量和温度状态。"
                                                                  gate:DSHCapabilityGateEnabledOnly
                                                      enabledByDefault:YES
                                                             available:YES]];

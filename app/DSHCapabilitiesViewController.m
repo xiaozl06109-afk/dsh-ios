@@ -21,7 +21,7 @@
 
 - (instancetype)init {
     if (self = [super initWithStyle:UITableViewStyleInsetGrouped])
-        self.title = @"Capabilities";
+        self.title = @"设备能力";
     return self;
 }
 
@@ -76,20 +76,20 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == 0) return @"What the agent can read";
-    if (section == 1) return @"What the agent can change";
-    return @"Bridge";
+    if (section == 0) return @"智能体可读取";
+    if (section == 1) return @"智能体可更改";
+    return @"桥接";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 0)
-        return @"Anything switched on here can be read by the agent running in DSH — including by a model answering over the network. "
-                "Switches take effect immediately, including in the middle of a turn. Items that say “Also needs iOS permission” ask iOS as soon "
-                "as you switch them on; that grant can be revoked later in Settings ▸ Privacy.";
+        return @"这里打开的任何内容，都能被 DSH 中运行的智能体读取——包括通过网络应答的模型。"
+                "开关立即生效，回合进行中也可以。标有「还需要 iOS 权限」的项目会在你打开时立刻向 iOS 请求权限；"
+                "该授权之后可在「设置 ▸ 隐私」中撤销。";
     if (section == 1)
-        return @"These change something outside DSH, so switching one on is not the last word: you are asked to confirm each individual action, "
-                "and the alert says exactly what it will do. Nothing happens while DSH is in the background.";
-    return @"The bridge listens on this device only (127.0.0.1) and requires a token that changes every launch, so other apps cannot reach it.";
+        return @"这些会更改 DSH 之外的东西，所以打开开关并不是一劳永逸：每个具体动作都会先让你确认，"
+                "弹窗会写清楚它要做什么。DSH 在后台时什么也不会发生。";
+    return @"桥接只在本机（127.0.0.1）监听，并需要一个每次启动都会变化的令牌，所以其他 App 无法访问它。";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -99,17 +99,17 @@
 
     if (indexPath.section == 2) {
         if (indexPath.row == 1) {
-            cell.textLabel.text = @"Activity";
-            cell.detailTextLabel.text = @"Everything the agent has done — the tools it ran and the capabilities it used.";
+            cell.textLabel.text = @"活动记录";
+            cell.detailTextLabel.text = @"智能体做过的一切——运行过的工具、使用过的能力。";
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             cell.accessibilityIdentifier = @"dsh.capability.activity";
             return cell;
         }
         DSHHostBridge *bridge = DSHHostBridge.shared;
-        cell.textLabel.text = bridge.isRunning ? @"Running" : @"Not running";
+        cell.textLabel.text = bridge.isRunning ? @"运行中" : @"未运行";
         cell.detailTextLabel.text = bridge.isRunning
-            ? [NSString stringWithFormat:@"%@ · %lu requests served", bridge.baseURLString, (unsigned long) bridge.requestCount]
-            : @"The guest cannot reach any device capability.";
+            ? [NSString stringWithFormat:@"%@ · 已服务 %lu 次请求", bridge.baseURLString, (unsigned long) bridge.requestCount]
+            : @"虚拟机无法访问任何设备能力。";
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.accessibilityIdentifier = @"dsh.capability.bridge";
         return cell;
@@ -117,8 +117,8 @@
 
     DSHCapability *capability = [self capabilityAt:indexPath];
     if (capability == nil) {
-        cell.textLabel.text = @"Still starting…";
-        cell.detailTextLabel.text = @"Capabilities appear once the guest has booted.";
+        cell.textLabel.text = @"仍在启动…";
+        cell.detailTextLabel.text = @"Linux 虚拟机启动后，能力列表才会出现。";
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.accessibilityIdentifier = @"dsh.capability.empty";
         return cell;
@@ -131,11 +131,11 @@
 
     NSMutableString *detail = [capability.details mutableCopy];
     if (!capability.available)
-        [detail appendString:@"\nNot available on this device."];
+        [detail appendString:@"\n此设备上不可用。"];
     else if (capability.gate == DSHCapabilityGateSystemPermission)
-        [detail appendString:@"\nAlso needs iOS permission."];
+        [detail appendString:@"\n还需要 iOS 权限。"];
     else if (capability.gate == DSHCapabilityGatePerCall)
-        [detail appendString:@"\nAsks you before every action."];
+        [detail appendString:@"\n每个动作前都会询问你。"];
 
     // Last: what a capability *requires* outranks when it last ran, and on a
     // phone every line pushes the next one further down.
@@ -143,7 +143,8 @@
     if (lastUse) {
         NSRelativeDateTimeFormatter *formatter = [NSRelativeDateTimeFormatter new];
         formatter.unitsStyle = NSRelativeDateTimeFormatterUnitsStyleFull;
-        [detail appendFormat:@"\nLast used %@.", [formatter localizedStringForDate:lastUse relativeToDate:NSDate.date]];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"zh_CN"];
+        [detail appendFormat:@"\n上次使用：%@。", [formatter localizedStringForDate:lastUse relativeToDate:NSDate.date]];
     }
     cell.detailTextLabel.text = detail;
 
@@ -177,16 +178,16 @@
     // Turning something on is the consequential direction, so it is the one
     // that gets a confirmation naming what is being handed over.
     NSString *consequence = capability.gate == DSHCapabilityGatePerCall
-        ? @"You will still be asked before each individual action — this switch only decides whether the agent may ask."
-        : @"The agent will be able to read this whenever it decides to, including when a remote model asks it to.";
+        ? @"每个具体动作之前仍会询问你——这个开关只决定智能体是否可以请求。"
+        : @"智能体可以随时读取这些内容，包括远程模型请求它读取时。";
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:capability.title
                          message:[NSString stringWithFormat:@"%@\n\n%@", capability.details, consequence]
                   preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
         toggle.on = NO;
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Allow" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"允许" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [DSHCapabilityRegistry.shared setEnabled:YES forIdentifier:capability.identifier];
         // Ask iOS now, while the user is here and expecting it, instead of
         // letting the agent's first call fail on a permission it never asked for.

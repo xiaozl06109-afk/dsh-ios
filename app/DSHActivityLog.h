@@ -42,6 +42,8 @@ typedef NS_ENUM(NSInteger, DSHActivityOutcome) {
 };
 
 NSString *DSHActivityOutcomeName(DSHActivityOutcome outcome);
+/// Chinese display name for UI use only (the canonical name above is the one persisted and exported).
+NSString *DSHActivityOutcomeDisplayName(DSHActivityOutcome outcome);
 
 @interface DSHActivityEntry : NSObject
 @property (nonatomic, readonly) NSDate *date;

@@ -50,12 +50,12 @@ static NSString *const kStartupHistoryKey = @"DSHStartupHistory.1";
 }
 
 - (NSString *)summary {
-    NSMutableString *text = [NSMutableString stringWithString:@"Startup stages (seconds from launch):"];
+    NSMutableString *text = [NSMutableString stringWithString:@"启动各阶段（自启动起的秒数）："];
     NSUInteger index = 0;
     for (NSDictionary *launch in self.recentLaunches) {
         if (index++ >= 5) break;
         NSDictionary *stages = launch[@"stages"];
-        [text appendFormat:@"\n%lu. image=%@ kernel=%@ bridge=%@ harness=%@ web=%@",
+        [text appendFormat:@"\n%lu. 镜像=%@ 内核=%@ 桥接=%@ Harness=%@ Web=%@",
             (unsigned long)index, stages[@"image_ready"] ?: @"–", stages[@"kernel_ready"] ?: @"–",
             stages[@"bridge_ready"] ?: @"–", stages[@"harness_ready"] ?: @"–", stages[@"web_ready"] ?: @"–"];
     }

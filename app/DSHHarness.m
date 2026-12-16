@@ -104,7 +104,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     if (self.state == DSHHarnessStateStarting || self.state == DSHHarnessStateReady)
         return;
     if (self.recentPersistentFailureCount >= self.maxConsecutiveCrashes) {
-        self.lastError = @"The harness failed repeatedly across recent launches. Use Restart Harness to try again, or Repair Linux Environment if it continues.";
+        self.lastError = @"最近几次启动中 Harness 反复失败。请用「重启 Harness」再试；若仍然失败，请用「修复 Linux 环境」。";
         [self.log append:@"[dsh-ios] persistent crash-loop fuse is open"];
         self.state = DSHHarnessStateFailed;
         return;
@@ -151,7 +151,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     if (port == 0 || ![DSHPortAllocator isLoopbackPortFree:port])
         port = [DSHPortAllocator freeLoopbackPortStartingAt:self.preferredPort span:20];
     if (port == 0) {
-        self.lastError = @"No free loopback port between 3080 and 3099.";
+        self.lastError = @"3080–3099 之间没有空闲的回环端口。";
         [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
         self.state = DSHHarnessStateFailed;
         return;
@@ -177,7 +177,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         });
     }];
     if (pid < 0) {
-        self.lastError = [NSString stringWithFormat:@"Could not start %@ (error %d).", self.serverExecutable, pid];
+        self.lastError = [NSString stringWithFormat:@"无法启动 %@（错误 %d）。", self.serverExecutable, pid];
         [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
         self.guestPid = 0;
         [self scheduleRelaunchAfterFailure];
@@ -205,7 +205,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
             [DSHStartupMetrics.shared mark:@"harness_ready"];
             self.state = DSHHarnessStateReady;
         } else if (self.state == DSHHarnessStateStarting) {
-            self.lastError = [NSString stringWithFormat:@"The harness did not answer within %.0f seconds.", self.startupTimeout];
+            self.lastError = [NSString stringWithFormat:@"Harness 在 %.0f 秒内没有响应。", self.startupTimeout];
             [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
             self.launchGeneration++;   // the kill below must not count as a second failure
             if (self.guestPid > 0)
@@ -229,7 +229,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         self.state = DSHHarnessStateStopped;
         return;
     }
-    self.lastError = [NSString stringWithFormat:@"dsh-serve exited with code %d.", exitCode];
+    self.lastError = [NSString stringWithFormat:@"dsh-serve 退出，退出码 %d。", exitCode];
     [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
     // A long-lived server that dies is a fresh incident, not a crash loop.
     if (-self.lastLaunchAt.timeIntervalSinceNow > 120)

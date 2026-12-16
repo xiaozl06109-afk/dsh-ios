@@ -29,6 +29,18 @@ NSString *DSHActivityOutcomeName(DSHActivityOutcome outcome) {
     }
 }
 
+NSString *DSHActivityOutcomeDisplayName(DSHActivityOutcome outcome) {
+    switch (outcome) {
+        case DSHActivityOutcomeOK: return @"成功";
+        case DSHActivityOutcomeRefused: return @"已拒绝";
+        case DSHActivityOutcomeDeclined: return @"已谢绝";
+        case DSHActivityOutcomeTimedOut: return @"超时";
+        case DSHActivityOutcomeError: return @"出错";
+        case DSHActivityOutcomeStarted: return @"已开始";
+    }
+    return @"";
+}
+
 static NSString *SourceName(DSHActivitySource source) {
     switch (source) {
         case DSHActivitySourceCapability: return @"capability";

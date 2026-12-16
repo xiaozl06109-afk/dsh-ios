@@ -81,7 +81,7 @@ static NSString *const kPrevMountPoint = @"/mnt/dsh-previous-root";
     NSURL *rootsDir = [ContainerURL() URLByAppendingPathComponent:@"roots"];
     BOOL hadRoots = [NSFileManager.defaultManager contentsOfDirectoryAtPath:rootsDir.path error:nil].count > 0;
     if (!hadRoots && progressHandler)
-        progressHandler(0, @"Installing the Linux image…");
+        progressHandler(0, @"正在安装 Linux 镜像…");
     // First access imports the bundled image on a fresh install (no progress
     // callback available there — Roots owns that path).
     Roots *roots = Roots.instance;

@@ -32,8 +32,8 @@ NSString *const DSHCapabilityShortcutsRun = @"shortcuts.run";
 + (void)installOn:(DSHHostBridge *)bridge {
     [DSHCapabilityRegistry.shared registerCapability:
         [[DSHCapability alloc] initWithIdentifier:DSHCapabilityShortcutsRun
-                                            title:@"Shortcuts"
-                                          details:@"Runs one of your shortcuts by name. A shortcut can do anything you built it to do, and running one leaves DSH."
+                                            title:@"快捷指令"
+                                          details:@"按名称运行你的某个快捷指令。快捷指令可以做你能构建的任何事情，运行时会离开 DSH。"
                                              gate:DSHCapabilityGatePerCall
                                  enabledByDefault:YES
                                         available:YES]];
@@ -59,9 +59,9 @@ NSString *const DSHCapabilityShortcutsRun = @"shortcuts.run";
 
         NSString *shownName = DSHDisplayValue(name, 80);
         NSString *detail = input.length
-            ? [NSString stringWithFormat:@"DSH wants to run your shortcut “%@” with this input:\n\n“%@”\n\nDSH will close while it runs.", shownName, DSHDisplayValue(input, 200)]
-            : [NSString stringWithFormat:@"DSH wants to run your shortcut “%@”. DSH will close while it runs.", shownName];
-        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"Run a shortcut?" detail:detail
+            ? [NSString stringWithFormat:@"DSH 想运行你的快捷指令“%@”，输入如下：\n\n“%@”\n\n运行期间 DSH 会离开前台。", shownName, DSHDisplayValue(input, 200)]
+            : [NSString stringWithFormat:@"DSH 想运行你的快捷指令“%@”。运行期间 DSH 会离开前台。", shownName];
+        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"运行快捷指令？" detail:detail
                                                                 capability:DSHCapabilityShortcutsRun];
         DSHHostBridgeResponse *refusal = [DSHCallConfirmation refusalFor:outcome
                                                                  action:[NSString stringWithFormat:@"running the shortcut “%@”", shownName]];

@@ -42,8 +42,8 @@ static const NSTimeInterval kSheetTimeout = 180;
 + (void)installOn:(DSHHostBridge *)bridge {
     [DSHCapabilityRegistry.shared registerCapability:
         [[DSHCapability alloc] initWithIdentifier:DSHCapabilityShare
-                                            title:@"Share sheet"
-                                          details:@"Lets the agent offer text to the iOS share sheet. DSH asks every time, and shows you the text."
+                                            title:@"分享面板"
+                                          details:@"让智能体把文本交给 iOS 分享面板。DSH 每次都会询问，并显示要分享的文本。"
                                              gate:DSHCapabilityGatePerCall
                                  enabledByDefault:YES
                                         available:YES]];
@@ -64,9 +64,9 @@ static const NSTimeInterval kSheetTimeout = 180;
 
         // Shown before the sheet, in DSH's sentence, because the sheet itself
         // asks only where the text goes and not whether it should go at all.
-        NSString *detail = [NSString stringWithFormat:@"DSH wants to share this text:\n\n“%@”\n\nYou will choose where it goes.",
+        NSString *detail = [NSString stringWithFormat:@"DSH 想分享这段文本：\n\n“%@”\n\n分享到哪里由你选择。",
                             DSHDisplayValue(text, 300)];
-        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"Share this?" detail:detail
+        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"要分享吗？" detail:detail
                                                                capability:DSHCapabilityShare];
         DSHHostBridgeResponse *declined =
             [DSHCallConfirmation refusalFor:outcome

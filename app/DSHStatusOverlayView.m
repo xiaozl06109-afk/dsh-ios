@@ -39,7 +39,7 @@
         self.titleLabel = title;
 
         UILabel *subtitle = [UILabel new];
-        subtitle.text = @"DeepSeek Harness · on-device Linux guest";
+        subtitle.text = @"DeepSeek Harness · 本机 Linux 虚拟机";
         subtitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
         subtitle.textColor = UIColor.secondaryLabelColor;
         subtitle.textAlignment = NSTextAlignmentCenter;
@@ -85,10 +85,10 @@
         log.accessibilityIdentifier = @"dsh.overlay.log";
         self.logView = log;
 
-        self.retryButton = [self buttonWithTitle:@"Retry" symbol:@"arrow.clockwise" action:@selector(retryTapped) prominent:YES];
+        self.retryButton = [self buttonWithTitle:@"重试" symbol:@"arrow.clockwise" action:@selector(retryTapped) prominent:YES];
         self.retryButton.accessibilityIdentifier = @"dsh.overlay.retry";
-        self.terminalButton = [self buttonWithTitle:@"Terminal" symbol:@"terminal" action:@selector(terminalTapped) prominent:NO];
-        self.logButton = [self buttonWithTitle:@"Full log" symbol:@"doc.text" action:@selector(logTapped) prominent:NO];
+        self.terminalButton = [self buttonWithTitle:@"终端" symbol:@"terminal" action:@selector(terminalTapped) prominent:NO];
+        self.logButton = [self buttonWithTitle:@"完整日志" symbol:@"doc.text" action:@selector(logTapped) prominent:NO];
 
         UIStackView *buttons = [[UIStackView alloc] initWithArrangedSubviews:@[self.retryButton, self.terminalButton, self.logButton]];
         buttons.axis = UILayoutConstraintAxisHorizontal;
@@ -220,7 +220,7 @@
         return;
     NSTimeInterval t = -self.startedAt.timeIntervalSinceNow;
     if (self.progressStartedAt == nil || self.expected <= 0) {
-        self.elapsedLabel.text = [NSString stringWithFormat:@"%.0f s", t];
+        self.elapsedLabel.text = [NSString stringWithFormat:@"%.0f 秒", t];
         return;
     }
     NSTimeInterval done = -self.progressStartedAt.timeIntervalSinceNow;
@@ -230,9 +230,9 @@
                                           : 0.9f + 0.1f * (float) (1 - exp(-(done - self.expected) / 15.0));
     [self.progress setProgress:fraction animated:YES];
     if (left > 0.5)
-        self.elapsedLabel.text = [NSString stringWithFormat:@"%.0f s elapsed · about %.0f s left", done, left];
+        self.elapsedLabel.text = [NSString stringWithFormat:@"已用 %.0f 秒 · 还剩约 %.0f 秒", done, left];
     else
-        self.elapsedLabel.text = [NSString stringWithFormat:@"%.0f s elapsed · almost there (this device usually takes ~%.0f s)", done, self.expected];
+        self.elapsedLabel.text = [NSString stringWithFormat:@"已用 %.0f 秒 · 马上就好（本设备通常约需 %.0f 秒）", done, self.expected];
 }
 
 - (void)stopTimer {

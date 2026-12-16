@@ -239,8 +239,8 @@ static const NSInteger kMaxDays = 366;
 + (void)installOn:(DSHHostBridge *)bridge {
     DSHCapabilityRegistry *registry = DSHCapabilityRegistry.shared;
     DSHCapability *calendar = [[DSHCapability alloc] initWithIdentifier:DSHCapabilityCalendarRead
-                                                                  title:@"Calendar (read)"
-                                                                details:@"Events from your calendars, so the agent can answer questions about your schedule."
+                                                                  title:@"日历（读取）"
+                                                                details:@"读取你日历中的日程，让智能体回答关于你安排的问题。"
                                                                    gate:DSHCapabilityGateSystemPermission
                                                        enabledByDefault:YES
                                                               available:YES];
@@ -248,8 +248,8 @@ static const NSInteger kMaxDays = 366;
     [registry registerCapability:calendar];
 
     DSHCapability *reminders = [[DSHCapability alloc] initWithIdentifier:DSHCapabilityRemindersRead
-                                                                  title:@"Reminders (read)"
-                                                                details:@"Your reminders and their due dates."
+                                                                  title:@"提醒事项（读取）"
+                                                                details:@"你的提醒事项及其到期时间。"
                                                                    gate:DSHCapabilityGateSystemPermission
                                                        enabledByDefault:YES
                                                               available:YES];
@@ -267,8 +267,8 @@ static const NSInteger kMaxDays = 366;
     }];
 
     DSHCapability *calendarWrite = [[DSHCapability alloc] initWithIdentifier:DSHCapabilityCalendarWrite
-                                                                       title:@"Calendar (create)"
-                                                                     details:@"Lets the agent add events to your calendar."
+                                                                       title:@"日历（新建）"
+                                                                     details:@"让智能体向你的日历添加日程。"
                                                                         gate:DSHCapabilityGatePerCall
                                                             enabledByDefault:YES
                                                                    available:YES];
@@ -276,8 +276,8 @@ static const NSInteger kMaxDays = 366;
     [registry registerCapability:calendarWrite];
 
     DSHCapability *remindersWrite = [[DSHCapability alloc] initWithIdentifier:DSHCapabilityRemindersWrite
-                                                                       title:@"Reminders (create)"
-                                                                     details:@"Lets the agent add reminders."
+                                                                       title:@"提醒事项（新建）"
+                                                                     details:@"让智能体添加提醒事项。"
                                                                         gate:DSHCapabilityGatePerCall
                                                             enabledByDefault:YES
                                                                    available:YES];
@@ -331,8 +331,8 @@ static const NSInteger kMaxDays = 366;
                                    DSHDisplayValue(title, 120), [self humanDate:start allDay:allDay]];
         if (!allDay) [detail appendFormat:@" – %@", [self humanDate:end allDay:NO]];
         if (location.length) [detail appendFormat:@"\n%@", DSHDisplayValue(location, 80)];
-        [detail appendFormat:@"\n\nIn %@.", calendar.title];
-        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"Add this to your calendar?" detail:detail
+        [detail appendFormat:@"\n\n在 %@ 中。", calendar.title];
+        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"添加到日历？" detail:detail
                                                                 capability:DSHCapabilityCalendarWrite];
         DSHHostBridgeResponse *declined = [DSHCallConfirmation refusalFor:outcome
                                                                   action:[NSString stringWithFormat:@"adding “%@” to the calendar", DSHDisplayValue(title, 120)]];
@@ -391,8 +391,8 @@ static const NSInteger kMaxDays = 366;
 
         NSMutableString *detail = [NSMutableString stringWithFormat:@"“%@”", DSHDisplayValue(title, 120)];
         if (due) [detail appendFormat:@"\ndue %@", [self humanDate:due allDay:NO]];
-        [detail appendFormat:@"\n\nIn %@.", list.title];
-        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"Add this reminder?" detail:detail
+        [detail appendFormat:@"\n\n在 %@ 中。", list.title];
+        DSHConfirmationOutcome outcome = [DSHCallConfirmation confirmTitle:@"添加这条提醒？" detail:detail
                                                                 capability:DSHCapabilityRemindersWrite];
         DSHHostBridgeResponse *declined = [DSHCallConfirmation refusalFor:outcome
                                                                   action:[NSString stringWithFormat:@"adding the reminder “%@”", DSHDisplayValue(title, 120)]];

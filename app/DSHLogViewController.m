@@ -15,7 +15,7 @@
 - (instancetype)initWithLog:(DSHLogBuffer *)log {
     if (self = [super initWithNibName:nil bundle:nil]) {
         _log = log;
-        self.title = @"Server Log";
+        self.title = @"服务日志";
     }
     return self;
 }
@@ -45,7 +45,7 @@
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)],
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share:)],
     ];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Clear" style:UIBarButtonItemStylePlain target:self action:@selector(clear)];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"清空" style:UIBarButtonItemStylePlain target:self action:@selector(clear)];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refresh) name:DSHLogBufferDidChangeNotification object:self.log];
     [self refresh];

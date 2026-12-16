@@ -96,8 +96,7 @@ NSString *DSHDisplayValue(NSString *value, NSUInteger limit) {
                             capability:(NSString *)capability {
     NSUInteger recent = capability ? [DSHActivityLog.shared countOf:capability within:600] : 0;
     NSString *full = recent >= 3
-        ? [detail stringByAppendingFormat:@"\n\nThis is the %lu%@ time in ten minutes.",
-           (unsigned long) (recent + 1), (recent + 1) % 10 == 1 && (recent + 1) != 11 ? @"st" : (recent + 1) % 10 == 2 && (recent + 1) != 12 ? @"nd" : (recent + 1) % 10 == 3 && (recent + 1) != 13 ? @"rd" : @"th"]
+        ? [detail stringByAppendingFormat:@"\n\n十分钟内已经是第 %lu 次了。", (unsigned long) (recent + 1)]
         : detail;
     return [self confirmTitle:title detail:full timeout:kDefaultTimeout];
 }
@@ -135,11 +134,11 @@ NSString *DSHDisplayValue(NSString *value, NSUInteger limit) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                       message:detail
                                                                preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Don't Allow" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:@"不允许" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
             outcome = DSHConfirmationDeclined;
             dispatch_semaphore_signal(answered);
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Allow" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [alert addAction:[UIAlertAction actionWithTitle:@"允许" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             outcome = DSHConfirmationGranted;
             dispatch_semaphore_signal(answered);
         }]];

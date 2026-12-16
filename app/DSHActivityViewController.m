@@ -25,7 +25,7 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
 
 - (instancetype)init {
     if (self = [super initWithStyle:UITableViewStylePlain]) {
-        self.title = @"Activity";
+        self.title = @"活动记录";
         _timeFormatter = [NSDateFormatter new];
         _timeFormatter.dateFormat = @"HH:mm:ss";
     }
@@ -50,7 +50,7 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 64;
 
-    self.filterControl = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Device", @"Problems"]];
+    self.filterControl = [[UISegmentedControl alloc] initWithItems:@[@"全部", @"设备", @"异常"]];
     self.filterControl.selectedSegmentIndex = 0;
     [self.filterControl addTarget:self action:@selector(filterChanged:) forControlEvents:UIControlEventValueChanged];
     // In the title view this competes with four buttons, and on a phone the
@@ -69,7 +69,7 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)],
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share:)],
     ];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Clear"
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"清空"
                                                                             style:UIBarButtonItemStylePlain
                                                                            target:self action:@selector(confirmClear)];
 
@@ -121,11 +121,11 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
 }
 
 - (void)confirmClear {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Clear the activity record?"
-                                                                  message:@"This is the only record of what the agent has done on this device."
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"清空活动记录？"
+                                                                  message:@"这是智能体在本设备上做过什么事的唯一记录。"
                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Clear" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"清空" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [DSHActivityLog.shared clear];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -145,10 +145,10 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 
     if (self.rows.count == 0) {
-        cell.textLabel.text = self.filter == DSHActivityFilterProblems ? @"Nothing has gone wrong." : @"Nothing recorded yet.";
+        cell.textLabel.text = self.filter == DSHActivityFilterProblems ? @"目前没有异常。" : @"暂无记录。";
         cell.textLabel.textColor = UIColor.secondaryLabelColor;
         cell.detailTextLabel.text = self.filter == DSHActivityFilterAll
-            ? @"Every tool the agent runs, and every capability it uses, appears here."
+            ? @"智能体运行的每个工具和用到的每项能力都会显示在这里。"
             : nil;
         cell.accessibilityIdentifier = @"dsh.activity.empty";
         return cell;
@@ -167,9 +167,9 @@ typedef NS_ENUM(NSInteger, DSHActivityFilter) {
 
     NSMutableArray *lines = [NSMutableArray array];
     if (entry.source == DSHActivitySourceConfirmation)
-        [lines addObject:[NSString stringWithFormat:@"asked — %@", DSHActivityOutcomeName(entry.outcome)]];
+        [lines addObject:[NSString stringWithFormat:@"询问 — %@", DSHActivityOutcomeDisplayName(entry.outcome)]];
     else if (entry.outcome != DSHActivityOutcomeOK)
-        [lines addObject:DSHActivityOutcomeName(entry.outcome)];
+        [lines addObject:DSHActivityOutcomeDisplayName(entry.outcome)];
     if (entry.detail) [lines addObject:entry.detail];
     if (entry.result) [lines addObject:[@"→ " stringByAppendingString:entry.result]];
     cell.detailTextLabel.text = [lines componentsJoinedByString:@"\n"];

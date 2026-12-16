@@ -24,6 +24,12 @@
 @property (nonatomic, readwrite, getter=isShowingFailure) BOOL showingFailure;
 @end
 
+/// Dynamic Type-aware font for the launch overlay (fixed sizes otherwise do
+/// not follow the system text-size setting).
+static UIFont *DSHOverlayFont(UIFont *base) {
+    return [[UIFontMetrics defaultMetrics] scaledFontForFont:base];
+}
+
 @implementation DSHStatusOverlayView
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -33,14 +39,16 @@
 
         UILabel *title = [UILabel new];
         title.text = @"DSH";
-        title.font = [UIFont monospacedSystemFontOfSize:40 weight:UIFontWeightBold];
+        title.font = DSHOverlayFont([UIFont monospacedSystemFontOfSize:40 weight:UIFontWeightBold]);
+        title.adjustsFontForContentSizeCategory = YES;
         title.textColor = UIColor.labelColor;
         title.textAlignment = NSTextAlignmentCenter;
         self.titleLabel = title;
 
         UILabel *subtitle = [UILabel new];
         subtitle.text = @"DeepSeek Harness · 本机 Linux 虚拟机";
-        subtitle.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
+        subtitle.font = DSHOverlayFont([UIFont systemFontOfSize:14 weight:UIFontWeightRegular]);
+        subtitle.adjustsFontForContentSizeCategory = YES;
         subtitle.textColor = UIColor.secondaryLabelColor;
         subtitle.textAlignment = NSTextAlignmentCenter;
         self.subtitleLabel = subtitle;
@@ -50,7 +58,8 @@
         self.spinner = spinner;
 
         UILabel *message = [UILabel new];
-        message.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        message.font = DSHOverlayFont([UIFont systemFontOfSize:15 weight:UIFontWeightMedium]);
+        message.adjustsFontForContentSizeCategory = YES;
         message.textColor = UIColor.labelColor;
         message.textAlignment = NSTextAlignmentCenter;
         message.numberOfLines = 0;
@@ -67,7 +76,8 @@
         self.progress = progress;
 
         UILabel *elapsed = [UILabel new];
-        elapsed.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular];
+        elapsed.font = DSHOverlayFont([UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular]);
+        elapsed.adjustsFontForContentSizeCategory = YES;
         elapsed.textColor = UIColor.tertiaryLabelColor;
         elapsed.textAlignment = NSTextAlignmentCenter;
         elapsed.accessibilityIdentifier = @"dsh.overlay.elapsed";
@@ -77,7 +87,8 @@
         UITextView *log = [UITextView new];
         log.editable = NO;
         log.selectable = YES;
-        log.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
+        log.font = DSHOverlayFont([UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular]);
+        log.adjustsFontForContentSizeCategory = YES;
         log.textColor = UIColor.secondaryLabelColor;
         log.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.6];
         log.layer.cornerRadius = 8;
@@ -155,6 +166,8 @@
     self.retryButton.hidden = YES;
     self.terminalButton.hidden = NO;
     self.logButton.hidden = NO;
+    if (message.length)
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, message);
     if (self.startedAt == nil) {
         self.startedAt = NSDate.date;
         [self.timer invalidate];
@@ -169,8 +182,10 @@
     self.expected = 0;
     self.progress.hidden = NO;
     self.progress.alpha = fraction < 0 ? 0 : 1;
-    if (fraction >= 0)
+    if (fraction >= 0) {
         [self.progress setProgress:(float) MIN(fraction, 1.0) animated:YES];
+        self.progress.accessibilityValue = [NSString stringWithFormat:@"%.0f%%", fraction * 100];
+    }
     self.elapsedLabel.text = detail ?: @"";
 }
 
@@ -190,6 +205,8 @@
     self.progress.hidden = YES;
     [self stopTimer];
     self.messageLabel.text = message;
+    if (message.length)
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, message);
     self.messageLabel.textColor = UIColor.systemRedColor;
     [self.spinner stopAnimating];
     self.retryButton.hidden = NO;

@@ -70,23 +70,43 @@ static const NSTimeInterval kWorkingWindow = 20;
 #pragma mark - Leaving and coming back
 
 - (void)willResignActive {
-    if (!self.isWorking) return;
+    // Always take the short window iOS grants on the way out: it covers the
+    // checkpoint write and lets an in-flight step finish.
+    [self beginBackgroundTask];
+
     // With the silent audio loop running iOS keeps the process alive and the
     // turn simply continues in the background; nothing was interrupted.
     if (DSHBackgroundKeeper.shared.isActive) return;
+    if (!self.isWorking) return;
+
     _leftMidTurn = YES;
     _interruptedAt = NSDate.date;
     [NSUserDefaults.standardUserDefaults setObject:_interruptedAt forKey:kInterruptedAtKey];
+}
 
-    // Whatever iOS is willing to give — usually around half a minute. It buys a
-    // step that is already in flight, not a turn: an assertion cannot keep an
-    // agent running in the background, and pretending otherwise (silent audio
-    // and its relatives) is how an app gets removed rather than shipped.
+- (void)beginBackgroundTask {
     if (_backgroundTask != UIBackgroundTaskInvalid) return;
     __weak typeof(self) weakSelf = self;
     _backgroundTask = [UIApplication.sharedApplication
-        beginBackgroundTaskWithName:@"dsh.turn-in-flight"
-                  expirationHandler:^{ [weakSelf endBackgroundTask]; }];
+        beginBackgroundTaskWithName:@"dsh.bg.checkpoint"
+                  expirationHandler:^{
+        // Must stay quick and synchronous: the system is about to suspend us.
+        [weakSelf persistCheckpointSync];
+        [weakSelf endBackgroundTask];
+    }];
+    [self persistCheckpointSync];
+}
+
+/// What a later foreground pass needs to know: which port was live, what the
+/// harness state was, and when we left. Kept in UserDefaults so it survives a
+/// process kill; never treated as authoritative for restart decisions.
+- (void)persistCheckpointSync {
+    DSHHarness *h = DSHHarness.shared;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    if (h.port > 0) [d setInteger:h.port forKey:@"DSHCheckpointPort"];
+    [d setInteger:h.state forKey:@"DSHCheckpointState"];
+    [d setDouble:NSDate.date.timeIntervalSince1970 forKey:@"DSHCheckpointAt"];
+    [d synchronize];
 }
 
 - (void)didBecomeActive {

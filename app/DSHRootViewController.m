@@ -34,6 +34,12 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     return @"";
 }
 
+/// Dynamic Type-aware font: the shell's fixed point sizes otherwise ignore the
+/// user's text-size setting entirely.
+static UIFont *DSHFont(UIFont *base) {
+    return [[UIFontMetrics defaultMetrics] scaledFontForFont:base];
+}
+
 @interface DSHRootViewController () <WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate>
 @property (nonatomic) WKWebView *webView;
 @property (nonatomic) DSHStatusOverlayView *overlay;
@@ -72,6 +78,7 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(turnWasInterrupted:)
                                                name:DSHTurnWasInterruptedNotification object:nil];
     [self applyHarnessState];
+    [self updateControlBarForTraitCollection];
 }
 
 - (void)dealloc {
@@ -86,12 +93,14 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     config.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
     config.applicationNameForUserAgent = kDSHUserAgentSuffix;
     config.defaultWebpagePreferences.allowsContentJavaScript = YES;
+    [self installWebScriptsForConfiguration:config];
     self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
     self.webView.navigationDelegate = self;
     self.webView.UIDelegate = self;
     self.webView.allowsBackForwardNavigationGestures = NO;
     self.webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     self.webView.scrollView.bounces = NO;
+    self.webView.scrollView.decelerationRate = UIScrollViewDecelerationRateNormal;
     self.webView.opaque = NO;
     self.webView.backgroundColor = UIColor.clearColor;
     self.webView.scrollView.backgroundColor = UIColor.clearColor;
@@ -102,6 +111,36 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
         self.webView.inspectable = YES;
 #endif
     [self.view addSubview:self.webView];
+}
+
+/// Injected at documentEnd: CSS layout/paint hints for long conversations and
+/// a small JS layer that coalesces scrollIntoView storms (streaming tokens) to
+/// one call per frame and scrolls a focused composer into view after the
+/// keyboard has settled.
+- (void)installWebScriptsForConfiguration:(WKWebViewConfiguration *)config {
+    NSString *css = @"(function(){"
+        "var s=document.createElement('style');"
+        "s.textContent='[data-message-id],[class*=\"message-row\"],[class*=\"message-item\"]{content-visibility:auto;contain-intrinsic-size:auto 120px;}html{-webkit-text-size-adjust:100%;}*{-webkit-tap-highlight-color:transparent;}';"
+        "document.head&&document.head.appendChild(s);"
+        "})();";
+    NSString *js = @"(function(){"
+        "if(window.__dshWebScriptsInstalled)return;window.__dshWebScriptsInstalled=true;"
+        "var raf=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):function(f){return setTimeout(f,16);};"
+        "var orig=Element.prototype.scrollIntoView,queued=false,lastEl=null,lastArgs=null;"
+        "Element.prototype.scrollIntoView=function(){var el=this,args=arguments;if(queued)return;queued=true;lastEl=el;lastArgs=args;"
+        "raf(function(){queued=false;try{orig.apply(lastEl,lastArgs);}catch(_){}});};"
+        "document.addEventListener('focusin',function(e){var t=e.target;if(!t||!t.tagName)return;"
+        "var tag=t.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||t.isContentEditable){"
+        "setTimeout(function(){try{t.scrollIntoView({block:'center'});}catch(_){}},250);}},true);"
+        "})();";
+    WKUserScript *cssScript = [[WKUserScript alloc] initWithSource:css
+                                                     injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
+                                                  forMainFrameOnly:NO];
+    WKUserScript *jsScript = [[WKUserScript alloc] initWithSource:js
+                                                    injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
+                                                 forMainFrameOnly:YES];
+    [config.userContentController addUserScript:cssScript];
+    [config.userContentController addUserScript:jsScript];
 }
 
 - (void)buildControlBar {
@@ -124,7 +163,10 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     UILabel *title = [UILabel new];
     title.translatesAutoresizingMaskIntoConstraints = NO;
     title.text = @"DSH";
-    title.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    title.font = DSHFont([UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightSemibold]);
+    title.adjustsFontForContentSizeCategory = YES;
+    title.lineBreakMode = NSLineBreakByTruncatingTail;
+    [title setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
     title.textColor = UIColor.secondaryLabelColor;
     title.accessibilityIdentifier = @"dsh.title";
     self.titleLabel = title;
@@ -135,16 +177,22 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
                                             action:@selector(presentActivity)
                                         identifier:@"dsh.activityindicator"];
     activity.accessibilityLabel = @"最近的能力调用";
+    activity.largeContentTitle = @"最近的能力调用";
+    activity.showsLargeContentViewer = YES;
     activity.tintColor = UIColor.systemOrangeColor;
     activity.hidden = YES;
     self.activityIndicatorButton = activity;
 
     UIButton *terminal = [self barButtonWithSymbol:@"terminal" action:@selector(presentTerminal) identifier:@"dsh.terminal"];
     terminal.accessibilityLabel = @"终端";
+    terminal.largeContentTitle = @"终端";
+    terminal.showsLargeContentViewer = YES;
     self.terminalButton = terminal;
 
     UIButton *menu = [self barButtonWithSymbol:@"ellipsis.circle" action:nil identifier:@"dsh.menu"];
     menu.accessibilityLabel = @"更多";
+    menu.largeContentTitle = @"更多";
+    menu.showsLargeContentViewer = YES;
     menu.showsMenuAsPrimaryAction = YES;
     menu.menu = [self buildMenu];
     self.menuButton = menu;
@@ -156,7 +204,8 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     stack.spacing = 8;
     [bar addSubview:stack];
 
-    self.controlBarHeight = [bar.heightAnchor constraintEqualToConstant:32];
+    self.controlBarHeight = [bar.heightAnchor constraintGreaterThanOrEqualToConstant:32];
+    self.view.keyboardLayoutGuide.followsUndockedKeyboard = YES;
     [NSLayoutConstraint activateConstraints:@[
         [bar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [bar.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
@@ -168,6 +217,12 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
         [stack.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
         [dot.widthAnchor constraintEqualToConstant:8],
         [dot.heightAnchor constraintEqualToConstant:8],
+        [activity.widthAnchor constraintGreaterThanOrEqualToConstant:44],
+        [activity.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+        [terminal.widthAnchor constraintGreaterThanOrEqualToConstant:44],
+        [terminal.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+        [menu.widthAnchor constraintGreaterThanOrEqualToConstant:44],
+        [menu.heightAnchor constraintGreaterThanOrEqualToConstant:44],
 
         [self.webView.topAnchor constraintEqualToAnchor:bar.bottomAnchor],
         [self.webView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -181,10 +236,25 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
     ]];
 }
 
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (previousTraitCollection == nil) return;
+    if (previousTraitCollection.preferredContentSizeCategory != self.traitCollection.preferredContentSizeCategory)
+        [self updateControlBarForTraitCollection];
+}
+
+/// At accessibility text sizes the top bar folds 终端 into the ⋯ menu (which
+/// already carries the same item) so the title and status never truncate.
+- (void)updateControlBarForTraitCollection {
+    BOOL bigType = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory)
+                || [self.traitCollection.preferredContentSizeCategory isEqualToString:UIContentSizeCategoryExtraLarge];
+    self.terminalButton.hidden = bigType;
+}
+
 - (UIButton *)barButtonWithSymbol:(NSString *)symbol action:(nullable SEL)action identifier:(NSString *)identifier {
     UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration];
     conf.image = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightMedium]];
-    conf.contentInsets = NSDirectionalEdgeInsetsMake(2, 6, 2, 6);
+    conf.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 8);
     conf.baseForegroundColor = UIColor.secondaryLabelColor;
     UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
     button.translatesAutoresizingMaskIntoConstraints = NO;
@@ -260,8 +330,10 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
         default: dotColor = UIColor.systemOrangeColor; break;
     }
     self.statusDot.backgroundColor = dotColor;
-    self.statusDot.accessibilityValue = DSHHarnessStateDisplayName(h.state);
-    self.titleLabel.text = h.port ? [NSString stringWithFormat:@"DSH · :%u", h.port] : @"DSH";
+    self.statusDot.accessibilityValue = h.port
+        ? [NSString stringWithFormat:@"%@ · 端口 %u", DSHHarnessStateDisplayName(h.state), h.port]
+        : DSHHarnessStateDisplayName(h.state);
+    self.titleLabel.text = @"DSH";
 
     // Before the guest is up, the boot coordinator owns the overlay.
     DSHBootCoordinator *boot = DSHBootCoordinator.shared;
@@ -289,6 +361,7 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
             [self.overlay showStarting:@"正在重启 Harness…"];
             [self.overlay setProgressStartedAt:nil expected:0];
             self.pageLoaded = NO;
+            self.loadedPort = 0;
             break;
         case DSHHarnessStateReady:
             if (!self.pageLoaded || self.loadedPort != h.port)
@@ -320,14 +393,19 @@ static NSString *DSHHarnessStateDisplayName(DSHHarnessState state) {
 }
 
 - (void)sceneDidBecomeActive {
-    // After a suspension the page's websocket may be gone; the client
+    // After a suspension the page's websocket/SSE may be gone; the client
     // reconnects on its own, but a dead server needs a restart + reload.
-    if (DSHHarness.shared.state == DSHHarnessStateReady && self.pageLoaded) {
-        __weak typeof(self) weakSelf = self;
-        [DSHHarness.shared verifyAliveWithCompletion:^(BOOL alive) {
-            if (!alive) weakSelf.pageLoaded = NO;
-        }];
-    }
+    if (DSHHarness.shared.state != DSHHarnessStateReady || !self.pageLoaded)
+        return;
+    NSTimeInterval away = NSDate.date.timeIntervalSince1970
+                        - [NSUserDefaults.standardUserDefaults doubleForKey:@"DSHCheckpointAt"];
+    __weak typeof(self) weakSelf = self;
+    [DSHHarness.shared verifyAliveWithCompletion:^(BOOL alive) {
+        typeof(self) self = weakSelf;
+        if (self == nil) return;
+        if (!alive) { self.pageLoaded = NO; return; }    // harness restarts itself → state change → reload
+        if (away > 30) [self loadHarness];                // long background → the stream is certainly stale
+    }];
 }
 
 #pragma mark - Actions

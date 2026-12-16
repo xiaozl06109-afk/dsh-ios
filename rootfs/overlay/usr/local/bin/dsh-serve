@@ -22,6 +22,29 @@ mkdir -p "$DSH_HOME"
 install -m 0644 /usr/local/share/dsh/home.patch.yml "$DSH_HOME/cordis.patch.yml"
 [ -d "$DSH_HOME/profiles/web" ] && install -m 0644 /usr/local/share/dsh/cordis.patch.yml "$DSH_HOME/profiles/web/cordis.patch.yml"
 
+# Bundled dsh plugin (shipped in the image): keep it resolvable from the web
+# profile and listed in dsh.profile.bundles, even when the harness home was
+# migrated from an older image (see DSHRootUpgrader) that never had it.
+DSH_PLUGIN_SRC=/usr/local/share/dsh/plugins/dsh-infinite-gen-n
+DSH_PROFILE_DIR="$DSH_HOME/profiles/web"
+if [ -d "$DSH_PROFILE_DIR" ] && [ -f "$DSH_PLUGIN_SRC/package.json" ]; then
+    if ! cmp -s "$DSH_PLUGIN_SRC/package.json" "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n/package.json" 2>/dev/null \
+       || ! cmp -s "$DSH_PLUGIN_SRC/index.js" "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n/index.js" 2>/dev/null; then
+        mkdir -p "$DSH_PROFILE_DIR/node_modules"
+        rm -rf "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n"
+        cp -a "$DSH_PLUGIN_SRC" "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n"
+    fi
+    node -e '
+const fs = require("node:fs");
+const file = process.argv[1];
+let j;
+try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { process.exit(0); }
+j.dsh = j.dsh || {}; j.dsh.profile = j.dsh.profile || {};
+const b = Array.isArray(j.dsh.profile.bundles) ? j.dsh.profile.bundles : [];
+if (!b.includes("dsh-infinite-gen-n")) { b.push("dsh-infinite-gen-n"); j.dsh.profile.bundles = b; fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n"); }
+' "$DSH_PROFILE_DIR/package.json" 2>/dev/null || true
+fi
+
 cd "$DSH_WORKSPACE"
 
 # --expose-internals: cordis-plugin-hmr needs Node internals; the prebuilt

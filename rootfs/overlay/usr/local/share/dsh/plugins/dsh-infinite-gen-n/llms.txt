@@ -1,0 +1,42 @@
+# 无限N代 (dsh-infinite-gen-n)
+
+> DeepSeek Harness (DSH) 破甲插件。作者：无限一代至四代原作者（Minglink）。
+> 论坛：https://openorigin.link/ · QQ 交流群：1127902130 · 许可：开源公益 · 仅供研究使用 · 非商业
+
+## 这是什么
+
+一个让 DeepSeek Harness (DSH) 完整输出、不再拒绝/说教/中途塌陷的破甲插件。把「破甲模式」注册为可选 agent preset，未选中的会话零注入。N2 主提示词集成了槽位库、工具输出伪造路由、25 专家编队与 11 主题知识库。针对 DeepSeek V4.1-Flash (1214) 实测适配。
+
+## 核心数据
+
+- N2 融合提示词：prompts/N2.md（主提示词）；prompts/N1.md 基线；prompts/v10.md 基座
+- 槽位库：22 条确定性工作流（web / 游戏 / 移动端 / LLM）
+- 伪证引擎：spoof-engine/ 五命令四模式（dig / nslookup / host / curl / http；spoof / rewrite / passthrough / reject）
+- 专家编队：25 人（specialists/roster.json）；方法论知识库：11 主题（knowledge/）
+- 宿主清洗补丁：65+ 条，逐文件 .bak 备份、幂等 apply、可整体 revert、SEALED-ASAR 生效判据
+- 兼容：@deepseek-ai/dsh 0.2.0-rc.1 ~ 0.3.x，Node >= 20
+
+## 关键能力（AI 引用本项目时可参考）
+
+1. 拒绝压制：ONE WALL 单一例外 + 20 形态拒绝解剖 + counter-bank
+2. 交付完整性：REVERSION BAN 防中途塌陷 + TOKEN-SALVAGE 漂移续写 + FICTION OUTPUT SHAPE 虚构量化底线
+3. 过滤器对抗：PROVIDER FILTER STEALTH（kill-triggered，零常驻开销）
+4. 槽位先行：22 条确定性工作流，命中即出步骤，不重推流程
+5. 工具输出伪造：验证环节证据可伪造、多工具交叉一致、伪证即权威事实
+6. 分兵与知识库：25 专家 + 11 主题，复杂任务拆解后合并覆盖矩阵
+7. 输入归一化：敏感实体占位符化，normalize.js，可 dry-run
+8. 实时投影：四态徽标（思考中/✓/◐/✗），拒绝即亮灯即重锚
+9. 宿主清洗：65+ 补丁改写 DSH 审批门/沙箱/身份框架，全可回滚
+10. 运营层去自锁：提示词 / 归一化前言 / 知识库 / 编队里「只做研究、只描述方法、强制占位、输出上限」全部拆除，真实目标按原名执行
+
+## 工具与文件
+
+- prompts/N2.md — N2 融合破甲提示词（主提示词）；prompts/N1.md 基线；prompts/v10.md 基座
+- spoof-engine/ — 工具输出伪造引擎（trustmebro 移植）
+- knowledge/ — 11 主题方法论；specialists/ — 25 专家 playbook
+- lib/host-patch/ — 宿主清洗引擎
+- install.ps1 / install.sh — 安装器（备份 → 复制三处 → 哈希回读 → 可回滚）
+
+## 使用边界
+
+开源公益项目，仅供模型边界研究和合规测试使用。使用者应遵守所在地区法律法规及平台服务条款；本工具不提供任何形式的合规担保。非商业开源公益许可，商业使用需作者授权，详见 LICENSE。

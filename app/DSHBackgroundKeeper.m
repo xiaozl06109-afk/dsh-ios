@@ -4,6 +4,7 @@
 //
 
 #import "DSHBackgroundKeeper.h"
+#import "DSHHarness.h"
 #import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 
@@ -62,6 +63,10 @@ static NSString *const kBackgroundKeeperKey = @"DSHBackgroundKeepAlive";
                selector:@selector(audioInterruption:)
                    name:AVAudioSessionInterruptionNotification
                  object:nil];
+    [centre addObserver:self
+               selector:@selector(audioRouteChanged:)
+                   name:AVAudioSessionRouteChangeNotification
+                 object:nil];
     if (self.enabled)
         [self activate];
 }
@@ -69,15 +74,50 @@ static NSString *const kBackgroundKeeperKey = @"DSHBackgroundKeepAlive";
 - (void)audioInterruption:(NSNotification *)note {
     if (!self.enabled) return;
     NSNumber *type = note.userInfo[AVAudioSessionInterruptionTypeKey];
-    if (type.unsignedIntegerValue == AVAudioSessionInterruptionTypeEnded)
-        [self activate];
+    if (type.unsignedIntegerValue != AVAudioSessionInterruptionTypeEnded) return;
+    NSNumber *opts = note.userInfo[AVAudioSessionInterruptionOptionKey];
+    if (opts && !(opts.unsignedIntegerValue & AVAudioSessionInterruptionOptionShouldResume)) {
+        [DSHHarness.shared.log append:@"[dsh-ios] keepalive: interruption ended without ShouldResume; waiting"];
+        return;
+    }
+    [self activateWithRetryAttempt:1];
+}
+
+- (void)audioRouteChanged:(NSNotification *)note {
+    if (!self.enabled || self.player.isPlaying) return;
+    NSNumber *reason = note.userInfo[AVAudioSessionRouteChangeReasonKey];
+    NSUInteger r = reason.unsignedIntegerValue;
+    if (r == AVAudioSessionRouteChangeReasonOldDeviceUnavailable ||
+        r == AVAudioSessionRouteChangeReasonNewDeviceAvailable)
+        [self activateWithRetryAttempt:1];
+}
+
+/// Reactivate the silent loop with bounded backoff (1 s, 2 s). Audio sessions
+/// taken away by a call or another app do not always come back on the first
+/// try; each failure is logged so a lost keep-alive is visible in 服务日志.
+- (void)activateWithRetryAttempt:(NSInteger)attempt {
+    if (!self.enabled) return;
+    [self activate];
+    if (self.player.isPlaying) {
+        if (attempt > 1)
+            [DSHHarness.shared.log append:[NSString stringWithFormat:@"[dsh-ios] keepalive: resumed on attempt %ld", (long) attempt]];
+        return;
+    }
+    if (attempt >= 3) {
+        [DSHHarness.shared.log append:@"[dsh-ios] keepalive: audio session reactivation failed"];
+        [NSNotificationCenter.defaultCenter postNotificationName:DSHBackgroundKeeperDidChangeNotification object:self];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (1.0 * attempt * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [weakSelf activateWithRetryAttempt:attempt + 1]; });
 }
 
 - (void)didEnterBackground {
     // If the loop died (a call, another app taking the session) bring it back
     // before iOS decides we are a plain suspended app.
     if (self.enabled && !self.player.isPlaying)
-        [self activate];
+        [self activateWithRetryAttempt:1];
 }
 
 - (void)activate {

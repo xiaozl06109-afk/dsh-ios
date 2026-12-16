@@ -11,6 +11,7 @@
 #import "DSHActivityViewController.h"
 #import "DSHActivityLog.h"
 #import "DSHTurnPresence.h"
+#import "DSHBackgroundKeeper.h"
 #import "DSHRootUpgrader.h"
 #import "DSHStartupMetrics.h"
 #import "DSHStatusOverlayView.h"
@@ -54,6 +55,7 @@ static NSString *const kDSHUserAgentSuffix = @" DSH-iOS/1.0";
     [nc addObserver:self selector:@selector(bootStateChanged:) name:DSHBootStateDidChangeNotification object:nil];
     [self observeActivity];
     [DSHTurnPresence.shared start];
+    [DSHBackgroundKeeper.shared start];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(turnWasInterrupted:)
                                                name:DSHTurnWasInterruptedNotification object:nil];
     [self applyHarnessState];
@@ -194,7 +196,13 @@ static NSString *const kDSHUserAgentSuffix = @" DSH-iOS/1.0";
         if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
     }];
     UIAction *about = [UIAction actionWithTitle:@"About DSH" image:[UIImage systemImageNamed:@"info.circle"] identifier:@"dsh.about" handler:^(UIAction *a) { [weakSelf presentAbout]; }];
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray arrayWithObjects:reload, terminal, nil];
+    BOOL backgroundOn = DSHBackgroundKeeper.shared.enabled;
+    UIAction *background = [UIAction actionWithTitle:@"Run in Background" image:[UIImage systemImageNamed:@"infinity"] identifier:@"dsh.background" handler:^(UIAction *a) {
+        DSHBackgroundKeeper.shared.enabled = !DSHBackgroundKeeper.shared.enabled;
+        weakSelf.menuButton.menu = [weakSelf buildMenu];
+    }];
+    background.state = backgroundOn ? UIMenuElementStateOn : UIMenuElementStateOff;
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray arrayWithObjects:reload, terminal, background, nil];
     [children addObjectsFromArray:@[capabilities, activity, log, [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[safari, restart, repair]], about]];
     return [UIMenu menuWithChildren:children];
 }

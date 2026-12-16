@@ -11,8 +11,8 @@ DSH_BUNDLE_ID_PREFIX = com.xnuapp
 PRODUCT_BUNDLE_IDENTIFIER = $(DSH_BUNDLE_ID_PREFIX).dsh
 PRODUCT_APP_GROUP_IDENTIFIER = group.$(DSH_BUNDLE_ID_PREFIX).dsh
 
-MARKETING_VERSION = 1.0.16
-CURRENT_PROJECT_VERSION = 18
+MARKETING_VERSION = 1.0.17
+CURRENT_PROJECT_VERSION = 19
 
 INFOPLIST_FILE = $(SRCROOT)/app/Info.plist
 INFOPLIST_PREPROCESS = NO
@@ -37,7 +37,7 @@ DSH_ROOTFS_TARBALL = $(SRCROOT)/build/root.tar.gz
 
 GCC_PREPROCESSOR_DEFINITIONS = $(inherited) DSH_APP=1
 HEADER_SEARCH_PATHS = $(ISH_SRC) $(ISH_SRC)/app $(ISH_SRC)/deps/libarchive/libarchive $(SRCROOT)/app
-OTHER_LDFLAGS = $(inherited) -framework WebKit -framework EventKit -framework HealthKit -framework Contacts -framework UserNotifications -framework UniformTypeIdentifiers -framework PhotosUI -framework Photos
+OTHER_LDFLAGS = $(inherited) -framework WebKit -framework EventKit -framework HealthKit -framework Contacts -framework UserNotifications -framework UniformTypeIdentifiers -framework PhotosUI -framework Photos -framework AVFoundation
 
 // The AArch64 gadgets are host arm64 assembly: only Apple Silicon simulators
 // can run the emulator, so never build x86_64 slices.

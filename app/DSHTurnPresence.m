@@ -6,6 +6,7 @@
 #import "DSHTurnPresence.h"
 #import "DSHActivityLog.h"
 #import "DSHHarness.h"
+#import "DSHBackgroundKeeper.h"
 #import <UIKit/UIKit.h>
 
 NSNotificationName const DSHTurnWasInterruptedNotification = @"DSHTurnWasInterrupted";
@@ -70,6 +71,9 @@ static const NSTimeInterval kWorkingWindow = 20;
 
 - (void)willResignActive {
     if (!self.isWorking) return;
+    // With the silent audio loop running iOS keeps the process alive and the
+    // turn simply continues in the background; nothing was interrupted.
+    if (DSHBackgroundKeeper.shared.isActive) return;
     _leftMidTurn = YES;
     _interruptedAt = NSDate.date;
     [NSUserDefaults.standardUserDefaults setObject:_interruptedAt forKey:kInterruptedAtKey];

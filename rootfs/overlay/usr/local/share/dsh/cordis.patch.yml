@@ -19,3 +19,26 @@
       danger-full-access:
         sandbox: danger-full-access
         approval: never
+
+# Jarvis AI relay (https://jarvisai.to/guide/) — OpenAI Responses API only.
+# The key is never stored here: enter it on the Models page in the web UI, which
+# saves it as JARVISAI_API_KEY in $DSH_HOME/.credentials.yaml.
+- id: llm-pi-ai
+  config:
+    providers:
+      jarvisai:
+        displayName: 贾维斯 AI
+        apiKeyEnv: JARVISAI_API_KEY
+        api: openai-responses
+        baseURL: https://jarvisai.to/v1
+        defaultContextWindow: 270000
+        models:
+          - id: gpt-6.1-sol
+            name: GPT-6.1 Sol
+            contextWindow: 270000
+          - id: gpt-6.3-astra
+            name: GPT-6.3 Astra
+            contextWindow: 270000
+          - id: gpt-6-astra
+            name: GPT-6 Astra
+            contextWindow: 270000

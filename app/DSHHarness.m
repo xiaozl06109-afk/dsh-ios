@@ -44,6 +44,8 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 @property (nonatomic) BOOL healthCheckInFlight;
 @property (nonatomic) NSMutableArray<void (^)(BOOL)> *healthCheckCompletions;
 @property (nonatomic) BOOL tracksPersistentFailures;
+@property (nonatomic, copy, nullable) NSString *authToken;
+@property (nonatomic) NSUInteger tokenWaitAttempts;
 @end
 
 @implementation DSHHarness
@@ -85,7 +87,10 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 - (NSURL *)baseURL {
     if (self.port == 0)
         return nil;
-    return [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%u/", self.port]];
+    NSString *s = [NSString stringWithFormat:@"http://127.0.0.1:%u/", self.port];
+    if (self.authToken.length > 0)
+        s = [s stringByAppendingFormat:@"?token=%@", self.authToken];
+    return [NSURL URLWithString:s];
 }
 
 - (void)setState:(DSHHarnessState)state {
@@ -159,6 +164,8 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     self.port = port;
     self.lastError = nil;
     self.lastLaunchAt = NSDate.date;
+    self.authToken = nil;
+    self.tokenWaitAttempts = 0;
     self.state = DSHHarnessStateStarting;
 
     NSMutableDictionary *env = [self.extraEnvironment mutableCopy];
@@ -171,6 +178,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
                                   environment:env
                                          line:^(NSString *line, BOOL isStdErr) {
         [weakSelf.log append:line];
+        [weakSelf noteServerLine:line];
     } exit:^(int exitCode) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf processExitedWithCode:exitCode generation:generation];
@@ -194,16 +202,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         if (self == nil || generation != self.launchGeneration)
             return;
         if (ready) {
-            self.lastStartupDuration = elapsed;
-            // Smooth the estimate for next time (EMA, weight on the new sample).
-            double prev = [NSUserDefaults.standardUserDefaults doubleForKey:kExpectedStartupKey];
-            double next = prev > 1 ? prev * 0.5 + elapsed * 0.5 : elapsed;
-            [NSUserDefaults.standardUserDefaults setDouble:next forKey:kExpectedStartupKey];
-            self.consecutiveCrashes = 0;
-            [self clearPersistentFailures];
-            [self.log append:[NSString stringWithFormat:@"[dsh-ios] server answered after %.1fs", elapsed]];
-            [DSHStartupMetrics.shared mark:@"harness_ready"];
-            self.state = DSHHarnessStateReady;
+            [self awaitWebTokenThenBecomeReadyWithElapsed:elapsed generation:generation];
         } else if (self.state == DSHHarnessStateStarting) {
             self.lastError = [NSString stringWithFormat:@"Harness 在 %.0f 秒内没有响应。", self.startupTimeout];
             [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
@@ -214,6 +213,67 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
             [self scheduleRelaunchAfterFailure];
         }
     }];
+}
+
+/// dsh 0.2+ gates the browser UI behind a per-launch token printed on stdout
+/// (`dsh web: http://127.0.0.1:PORT/?token=...`). Pick it out of the server's
+/// output; dsh 0.1 never prints one, and a missing token is not an error there.
+- (void)noteServerLine:(NSString *)line {
+    if (line.length < 10) return;
+    NSRange http = [line rangeOfString:@"http://"];
+    if (http.location == NSNotFound) return;
+    if ([line rangeOfString:@"token="].location == NSNotFound) return;
+    NSString *tail = [line substringFromIndex:http.location];
+    NSRange ws = [tail rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (ws.location != NSNotFound) tail = [tail substringToIndex:ws.location];
+    NSURLComponents *comp = [NSURLComponents componentsWithString:tail];
+    NSString *token = nil;
+    for (NSURLQueryItem *item in comp.queryItems)
+        if ([item.name isEqualToString:@"token"]) { token = item.value; break; }
+    if (token.length == 0) return;
+    NSString *captured = [token copy];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) self = weakSelf;
+        if (self == nil) return;
+        if (self.state != DSHHarnessStateStarting && self.state != DSHHarnessStateReady) return;
+        if ([self.authToken isEqualToString:captured]) return;
+        self.authToken = captured;
+        [self.log append:@"[dsh-ios] web token captured"];
+    });
+}
+
+/// The HTTP probe sees the listener (401 is an answer) a beat before the token
+/// line is read from stdout. Wait for it briefly before declaring Ready so the
+/// first WebView load already carries the token; servers without a token simply
+/// pay the short grace period.
+- (void)awaitWebTokenThenBecomeReadyWithElapsed:(NSTimeInterval)elapsed generation:(NSUInteger)generation {
+    if (self.authToken.length > 0 || self.tokenWaitAttempts >= 20) {
+        [self becomeReadyWithElapsed:elapsed];
+        return;
+    }
+    self.tokenWaitAttempts += 1;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (0.1 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        typeof(self) self = weakSelf;
+        if (self == nil || generation != self.launchGeneration || self.state != DSHHarnessStateStarting)
+            return;
+        [self awaitWebTokenThenBecomeReadyWithElapsed:elapsed generation:generation];
+    });
+}
+
+- (void)becomeReadyWithElapsed:(NSTimeInterval)elapsed {
+    self.lastStartupDuration = elapsed;
+    // Smooth the estimate for next time (EMA, weight on the new sample).
+    double prev = [NSUserDefaults.standardUserDefaults doubleForKey:kExpectedStartupKey];
+    double next = prev > 1 ? prev * 0.5 + elapsed * 0.5 : elapsed;
+    [NSUserDefaults.standardUserDefaults setDouble:next forKey:kExpectedStartupKey];
+    self.consecutiveCrashes = 0;
+    [self clearPersistentFailures];
+    [self.log append:[NSString stringWithFormat:@"[dsh-ios] server answered after %.1fs", elapsed]];
+    [DSHStartupMetrics.shared mark:@"harness_ready"];
+    self.state = DSHHarnessStateReady;
 }
 
 - (void)processExitedWithCode:(int)exitCode generation:(NSUInteger)generation {

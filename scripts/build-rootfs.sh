@@ -72,6 +72,14 @@ log "Guest phase 2: install node_modules + polyfills + overlay"
 # node polyfills, our overlay) and stream it into the guest in a single pass.
 rm -rf payload && mkdir -p payload/usr/local/lib payload/lib
 mv stage/node_modules payload/usr/local/lib/node_modules
+# dsh 0.2.x optional engines that are unusable (and unused) here: the 145 MB
+# LibreOffice WASM converter and the 39 MB offline speech model are loaded on
+# demand only (office export / voice input — the web profile mounts neither),
+# and under jitless Node neither could run anyway. Dropping them keeps the
+# guest image small enough that the first-launch import stays quick.
+rm -rf payload/usr/local/lib/node_modules/@deepseek-ai/libreoffice-kit-wasm \
+       payload/usr/local/lib/node_modules/sherpa-onnx-linux-arm64 \
+       payload/usr/local/lib/node_modules/sherpa-onnx-node
 # npm retains every optional sharp binary named in the lockfile even when the
 # target is pinned to linux/arm64/musl.  The glibc build cannot load on Alpine,
 # and the wasm fallback cannot run under DSH's jitless Node.  Keep only the

@@ -490,7 +490,7 @@ static UIFont *DSHFont(UIFont *base) {
                          [NSBundle.mainBundle objectForInfoDictionaryKey:(NSString *) kCFBundleVersionKey]];
     NSString *message = [NSString stringWithFormat:
                          @"DSH %@\n\nDeepSeek Harness 运行在本 App 内的 Alpine Linux 虚拟机（iSH ARM64 模拟器）中。\n\n服务器：%@\n状态：%@\n启动：%.1f 秒 · 重启：%lu 次\n\n%@",
-                         version, h.baseURL.absoluteString ?: @"–", DSHHarnessStateDisplayName(h.state), h.lastStartupDuration,
+                         version, h.port ? [NSString stringWithFormat:@"http://127.0.0.1:%u/", h.port] : @"–", DSHHarnessStateDisplayName(h.state), h.lastStartupDuration,
                          (unsigned long) h.restartCount, DSHStartupMetrics.shared.summary];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"关于 DSH" message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];

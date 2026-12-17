@@ -10,6 +10,7 @@
 #import "DSHStartupMetrics.h"
 
 NSNotificationName const DSHHarnessStateDidChangeNotification = @"DSHHarnessStateDidChangeNotification";
+NSNotificationName const DSHHarnessAuthTokenDidChangeNotification = @"DSHHarnessAuthTokenDidChange";
 static NSString *const kExpectedStartupKey = @"DSHExpectedStartupDuration";
 static const NSTimeInterval kDefaultExpectedStartup = 25;
 static NSString *const kRecentFailuresKey = @"DSHHarnessRecentFailures.1";
@@ -240,6 +241,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         if ([self.authToken isEqualToString:captured]) return;
         self.authToken = captured;
         [self.log append:@"[dsh-ios] web token captured"];
+        [NSNotificationCenter.defaultCenter postNotificationName:DSHHarnessAuthTokenDidChangeNotification object:self];
     });
 }
 
@@ -271,7 +273,8 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     [NSUserDefaults.standardUserDefaults setDouble:next forKey:kExpectedStartupKey];
     self.consecutiveCrashes = 0;
     [self clearPersistentFailures];
-    [self.log append:[NSString stringWithFormat:@"[dsh-ios] server answered after %.1fs", elapsed]];
+    [self.log append:[NSString stringWithFormat:@"[dsh-ios] server answered after %.1fs (token %@)",
+                                   elapsed, self.authToken.length ? @"yes" : @"no"]];
     [DSHStartupMetrics.shared mark:@"harness_ready"];
     self.state = DSHHarnessStateReady;
 }

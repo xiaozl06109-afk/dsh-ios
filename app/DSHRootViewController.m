@@ -77,6 +77,8 @@ static UIFont *DSHFont(UIFont *base) {
     [DSHBackgroundKeeper.shared start];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(turnWasInterrupted:)
                                                name:DSHTurnWasInterruptedNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(authTokenChanged:)
+                                               name:DSHHarnessAuthTokenDidChangeNotification object:nil];
     [self applyHarnessState];
     [self updateControlBarForTraitCollection];
 }
@@ -390,6 +392,14 @@ static UIFont *DSHFont(UIFont *base) {
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
     req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     [self.webView loadRequest:req];
+}
+
+/// The server's auth token can show up on stdout after the HTTP probe already
+/// saw the 401 and went Ready (slow launches read pipes later than sockets).
+/// Reload the page with the tokenized URL as soon as it arrives.
+- (void)authTokenChanged:(NSNotification *)note {
+    if (DSHHarness.shared.state == DSHHarnessStateReady)
+        [self loadHarness];
 }
 
 - (void)sceneDidBecomeActive {

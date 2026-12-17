@@ -24,6 +24,9 @@ typedef NS_ENUM(NSInteger, DSHHarnessState) {
 NSString *DSHHarnessStateName(DSHHarnessState state);
 
 extern NSNotificationName const DSHHarnessStateDidChangeNotification;
+/// Posted on the main thread when the server's web-auth token is captured
+/// (dsh 0.2+ prints it on stdout with the "dsh web: ...?token=" line).
+extern NSNotificationName const DSHHarnessAuthTokenDidChangeNotification;
 
 /// Everything DSHHarness needs from the emulator, so tests can fake it.
 @protocol DSHGuestProcessLauncher <NSObject>

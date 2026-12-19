@@ -407,8 +407,9 @@ static UIFont *DSHFont(UIFont *base) {
     // reconnects on its own, but a dead server needs a restart + reload.
     if (DSHHarness.shared.state != DSHHarnessStateReady || !self.pageLoaded)
         return;
-    NSTimeInterval away = NSDate.date.timeIntervalSince1970
-                        - [NSUserDefaults.standardUserDefaults doubleForKey:@"DSHCheckpointAt"];
+    double leftAt = [NSUserDefaults.standardUserDefaults doubleForKey:@"DSHCheckpointAt"];
+    NSTimeInterval away = leftAt > 0 ? NSDate.date.timeIntervalSince1970 - leftAt : 0;
+    [DSHHarness.shared.log append:@"[dsh-ios] foreground: verifying harness"];
     __weak typeof(self) weakSelf = self;
     [DSHHarness.shared verifyAliveWithCompletion:^(BOOL alive) {
         typeof(self) self = weakSelf;

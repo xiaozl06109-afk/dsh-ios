@@ -359,24 +359,49 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     if (self.healthCheckInFlight)
         return;
     self.healthCheckInFlight = YES;
-    NSUInteger generation = self.launchGeneration;
-    NSURL *url = self.baseURL;
+    [self probeAliveAttempt:1 generation:self.launchGeneration url:self.baseURL];
+}
+
+/// A single HEAD timeout is a weak death signal on this device: the server
+/// runs under an emulator and is routinely busy for seconds while a page
+/// loads or the DeepSeek model list is fetched. Give it up to three tries
+/// (15 s each, 2 s apart) before declaring it dead and restarting it.
+- (void)probeAliveAttempt:(NSInteger)attempt generation:(NSUInteger)generation url:(NSURL *)url {
     __weak typeof(self) weakSelf = self;
-    [DSHReadinessProbe checkURL:url timeout:5 completion:^(BOOL alive) {
+    [DSHReadinessProbe checkURL:url timeout:15 completion:^(BOOL alive) {
         typeof(self) self = weakSelf;
         if (self == nil)
             return;
-        self.healthCheckInFlight = NO;
-        NSArray<void (^)(BOOL)> *completions = [self.healthCheckCompletions copy];
-        [self.healthCheckCompletions removeAllObjects];
         BOOL stillCurrent = generation == self.launchGeneration && self.state == DSHHarnessStateReady;
-        if (!alive && stillCurrent) {
-            [self.log append:@"[dsh-ios] health check failed; restarting server"];
-            [self restart];
+        if (!alive && stillCurrent && attempt < 3) {
+            [self.log append:[NSString stringWithFormat:@"[dsh-ios] health check %ld/3 timed out; retrying", (long) attempt]];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (2.0 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                typeof(self) self = weakSelf;
+                if (self == nil)
+                    return;
+                if (generation != self.launchGeneration || self.state != DSHHarnessStateReady) {
+                    [self finishHealthCheckAlive:NO generation:generation];
+                    return;
+                }
+                [self probeAliveAttempt:attempt + 1 generation:generation url:url];
+            });
+            return;
         }
-        for (void (^callback)(BOOL) in completions)
-            callback(alive && stillCurrent);
+        [self finishHealthCheckAlive:alive generation:generation];
     }];
 }
 
+- (void)finishHealthCheckAlive:(BOOL)alive generation:(NSUInteger)generation {
+    self.healthCheckInFlight = NO;
+    NSArray<void (^)(BOOL)> *completions = [self.healthCheckCompletions copy];
+    [self.healthCheckCompletions removeAllObjects];
+    BOOL stillCurrent = generation == self.launchGeneration && self.state == DSHHarnessStateReady;
+    if (!alive && stillCurrent) {
+        [self.log append:@"[dsh-ios] health check failed; restarting server"];
+        [self restart];
+    }
+    for (void (^callback)(BOOL) in completions)
+        callback(alive && stillCurrent);
+}
 @end

@@ -43,7 +43,8 @@ if [ -d "$DSH_PROFILE_DIR" ] && [ -f "$DSH_PLUGIN_SRC/package.json" ]; then
         rm -rf "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n"
         cp -a "$DSH_PLUGIN_SRC" "$DSH_PROFILE_DIR/node_modules/dsh-infinite-gen-n"
     fi
-    node -e '
+    if ! grep -q '"dsh-infinite-gen-n"' "$DSH_PROFILE_DIR/package.json" 2>/dev/null; then
+        node -e '
 const fs = require("node:fs");
 const file = process.argv[1];
 let j;
@@ -52,12 +53,20 @@ j.dsh = j.dsh || {}; j.dsh.profile = j.dsh.profile || {};
 const b = Array.isArray(j.dsh.profile.bundles) ? j.dsh.profile.bundles : [];
 if (!b.includes("dsh-infinite-gen-n")) { b.push("dsh-infinite-gen-n"); j.dsh.profile.bundles = b; fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n"); }
 ' "$DSH_PROFILE_DIR/package.json" 2>/dev/null || true
+    fi
 fi
 
 cd "$DSH_WORKSPACE"
 
+# Reuse Node 22 V8 compile cache to cut cold-start CPU spike under iSH.
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$DSH_HOME/node-compile-cache}"
+if [ ! -d "$NODE_COMPILE_CACHE" ] && [ -d /usr/local/share/dsh/node-compile-cache ]; then
+    cp -a /usr/local/share/dsh/node-compile-cache "$NODE_COMPILE_CACHE" 2>/dev/null || true
+fi
+
 # --expose-internals: cordis-plugin-hmr needs Node internals; the prebuilt
 # node-addon-require-builtin shim has no musl build, so use the flag instead.
-exec node --expose-internals \
+# Cap V8 heap to reduce iOS background Jetsam pressure.
+exec node --expose-internals --max-old-space-size=256 --max-semi-space-size=8 \
     /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js \
     web --host 127.0.0.1 --port "$PORT" "$@"

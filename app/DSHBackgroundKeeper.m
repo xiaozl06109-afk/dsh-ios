@@ -56,6 +56,10 @@ static NSString *const kBackgroundKeeperKey = @"DSHBackgroundKeepAlive";
     self.started = YES;
     NSNotificationCenter *centre = NSNotificationCenter.defaultCenter;
     [centre addObserver:self
+               selector:@selector(willResignActive)
+                   name:UIApplicationWillResignActiveNotification
+                 object:nil];
+    [centre addObserver:self
                selector:@selector(didEnterBackground)
                    name:UIApplicationDidEnterBackgroundNotification
                  object:nil];
@@ -113,6 +117,12 @@ static NSString *const kBackgroundKeeperKey = @"DSHBackgroundKeepAlive";
                    dispatch_get_main_queue(), ^{ [weakSelf activateWithRetryAttempt:attempt + 1]; });
 }
 
+- (void)willResignActive {
+    // Pre-activate before entering background so iOS does not reject setActive:YES.
+    if (self.enabled && !self.player.isPlaying)
+        [self activate];
+}
+
 - (void)didEnterBackground {
     // If the loop died (a call, another app taking the session) bring it back
     // before iOS decides we are a plain suspended app.
@@ -126,18 +136,30 @@ static NSString *const kBackgroundKeeperKey = @"DSHBackgroundKeepAlive";
     NSError *error = nil;
     AVAudioSession *session = AVAudioSession.sharedInstance;
     // MixWithOthers: the silent loop must not stop the user's music.
-    [session setCategory:AVAudioSessionCategoryPlayback
-             withOptions:AVAudioSessionCategoryOptionMixWithOthers
-                   error:&error];
-    [session setActive:YES error:&error];
+    if (![session setCategory:AVAudioSessionCategoryPlayback
+                  withOptions:AVAudioSessionCategoryOptionMixWithOthers
+                        error:&error]) {
+        [DSHHarness.shared.log append:[NSString stringWithFormat:@"[dsh-ios] keepalive: setCategory failed: %@", error.localizedDescription]];
+    }
+    error = nil;
+    if (![session setActive:YES error:&error]) {
+        [DSHHarness.shared.log append:[NSString stringWithFormat:@"[dsh-ios] keepalive: setActive failed: %@", error.localizedDescription]];
+    }
 
     if (self.player == nil) {
+        error = nil;
         NSData *wav = [self silentWAVData];
         self.player = [[AVAudioPlayer alloc] initWithData:wav error:&error];
+        if (self.player == nil) {
+            [DSHHarness.shared.log append:[NSString stringWithFormat:@"[dsh-ios] keepalive: AVAudioPlayer init failed: %@", error.localizedDescription]];
+            return;
+        }
         self.player.numberOfLoops = -1;   // loop forever
     }
     [self.player prepareToPlay];
-    [self.player play];
+    if (![self.player play]) {
+        [DSHHarness.shared.log append:@"[dsh-ios] keepalive: AVAudioPlayer play returned NO"];
+    }
 }
 
 - (void)deactivate {

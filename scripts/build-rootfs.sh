@@ -110,9 +110,11 @@ cd /usr/local/lib/node_modules/node-pty
 rm -rf build prebuilds
 npx --yes node-gyp rebuild --nodedir=/usr 2>&1 | tail -1
 test -f build/Release/pty.node
-# Pre-create the web profile so first launch on device does no scaffolding,
-# then drop in our patch layer.
-node --expose-internals /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js --profile web --dump-config >/dev/null
+# Pre-create the web profile and warm the Node 22 V8 compile cache so first
+# launch on device skips scaffolding and cuts ESM parse CPU overhead.
+mkdir -p /usr/local/share/dsh/node-compile-cache
+NODE_COMPILE_CACHE=/usr/local/share/dsh/node-compile-cache \
+    node --expose-internals /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js --profile web --dump-config >/dev/null
 install -m 0644 /usr/local/share/dsh/cordis.patch.yml /root/.dsh/profiles/web/cordis.patch.yml
 # Home-level layer: applies to every profile (see rootfs/overlay/.../home.patch.yml).
 install -m 0644 /usr/local/share/dsh/home.patch.yml /root/.dsh/cordis.patch.yml

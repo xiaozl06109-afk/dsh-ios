@@ -55,6 +55,7 @@ static UIFont *DSHFont(UIFont *base) {
 @property (nonatomic) BOOL pageLoaded;
 @property (nonatomic) NSUInteger pageLoadGeneration;
 @property (nonatomic) NSMutableDictionary<NSValue *, NSURL *> *downloadDestinations;
+@property (nonatomic) NSMutableArray<WKWebView *> *popupWebViews;
 @end
 
 @implementation DSHRootViewController
@@ -63,6 +64,7 @@ static UIFont *DSHFont(UIFont *base) {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorNamed:@"DSHBackground"] ?: UIColor.systemBackgroundColor;
     self.downloadDestinations = [NSMutableDictionary dictionary];
+    self.popupWebViews = [NSMutableArray array];
 
     [self buildWebView];
     [self buildControlBar];
@@ -461,7 +463,7 @@ static UIFont *DSHFont(UIFont *base) {
     // guest ships with apk already, so skip that startup message.
     [NSUserDefaults.standardUserDefaults setInteger:1 forKey:@"Skip Startup Message"];
     if (self.terminalVC == nil) {
-        UIStoryboard *sb = [UIStoryboard storyboardWithName:@"终端" bundle:nil];
+        UIStoryboard *sb = [UIStoryboard storyboardWithName:@"Terminal" bundle:nil];
         TerminalViewController *vc = [sb instantiateInitialViewController];
         vc.sceneSession = nil; // never let a shell exit tear down our scene
         vc.modalPresentationStyle = UIModalPresentationPageSheet;
@@ -592,11 +594,16 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSURL *url = action.request.URL;
+    if (webView != self.webView) {
+        // Allow OAuth/login popups to navigate external http(s) authorization pages in-app.
+        decisionHandler(WKNavigationActionPolicyAllow);
+        return;
+    }
     if (url == nil || [self isHarnessURL:url] || [url.scheme isEqualToString:@"about"] || [url.scheme isEqualToString:@"blob"] || [url.scheme isEqualToString:@"data"]) {
         decisionHandler(WKNavigationActionPolicyAllow);
         return;
     }
-    // Anything leaving the local server (docs links, OAuth pages) opens in Safari.
+    // External links from the main harness page open in Safari.
     if ([url.scheme hasPrefix:@"http"] || [url.scheme isEqualToString:@"mailto"]) {
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
         decisionHandler(WKNavigationActionPolicyCancel);
@@ -621,6 +628,7 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (webView != self.webView) return;
     self.pageLoaded = YES;
     [DSHHarness.shared.log append:[NSString stringWithFormat:@"[perf] web interface loaded (harness %.3fs)", DSHHarness.shared.lastStartupDuration]];
     [DSHStartupMetrics.shared mark:@"web_ready"];
@@ -628,10 +636,12 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (webView != self.webView) return;
     [self handleLoadError:error];
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (webView != self.webView) return;
     [self handleLoadError:error];
 }
 
@@ -656,6 +666,10 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 }
 
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    if (webView != self.webView) {
+        [self webViewDidClose:webView];
+        return;
+    }
     [DSHHarness.shared.log append:@"[dsh-ios] web content process terminated; reloading"];
     self.pageLoaded = NO;
     if (DSHHarness.shared.state == DSHHarnessStateReady)
@@ -707,15 +721,59 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 #pragma mark - WKUIDelegate
 
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures {
-    // target=_blank: keep local URLs in place, hand external ones to Safari.
     NSURL *url = navigationAction.request.URL;
-    if (url == nil)
+    // Plain target=_blank links on external pages still open in Safari.
+    if (navigationAction.navigationType == WKNavigationTypeLinkActivated && url != nil && ![url.scheme isEqualToString:@"about"]) {
+        if ([self isHarnessURL:url])
+            [webView loadRequest:navigationAction.request];
+        else
+            [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
         return nil;
-    if ([self isHarnessURL:url])
-        [webView loadRequest:navigationAction.request];
-    else
-        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
-    return nil;
+    }
+    // Script-driven window.open() (e.g. OAuth login flow opening about:blank then redirecting):
+    // present a modal WKWebView sharing the same configuration/cookies so window.opener stays intact.
+    WKWebView *popup = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:configuration];
+    popup.navigationDelegate = self;
+    popup.UIDelegate = self;
+    popup.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.popupWebViews addObject:popup];
+
+    UIViewController *hostVC = [UIViewController new];
+    hostVC.view.backgroundColor = UIColor.systemBackgroundColor;
+    hostVC.title = @"账号登录";
+    popup.frame = hostVC.view.bounds;
+    [hostVC.view addSubview:popup];
+    hostVC.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"关闭"
+                                                                               style:UIBarButtonItemStylePlain
+                                                                              target:self
+                                                                              action:@selector(dismissTopPopup)];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:hostVC];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    UIViewController *presenter = self.presentedViewController ?: self;
+    [presenter presentViewController:nav animated:YES completion:nil];
+    return popup;
+}
+
+- (void)webViewDidClose:(WKWebView *)webView {
+    if (webView == self.webView) return;
+    [self.popupWebViews removeObject:webView];
+    UIViewController *vc = (UIViewController *) webView.nextResponder;
+    while (vc != nil && ![vc isKindOfClass:UIViewController.class]) {
+        vc = (UIViewController *) vc.nextResponder;
+    }
+    UIViewController *toDismiss = vc.navigationController ?: vc;
+    if (toDismiss != nil && toDismiss != self) {
+        [toDismiss dismissViewControllerAnimated:YES completion:nil];
+    }
+}
+
+- (void)dismissTopPopup {
+    WKWebView *popup = self.popupWebViews.lastObject;
+    if (popup != nil) {
+        [self webViewDidClose:popup];
+    } else if (self.presentedViewController != nil) {
+        [self.presentedViewController dismissViewControllerAnimated:YES completion:nil];
+    }
 }
 
 - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))completionHandler {

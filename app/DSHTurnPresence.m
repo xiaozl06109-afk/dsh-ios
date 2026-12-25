@@ -91,8 +91,16 @@ static const NSTimeInterval kWorkingWindow = 20;
         beginBackgroundTaskWithName:@"dsh.bg.checkpoint"
                   expirationHandler:^{
         // Must stay quick and synchronous: the system is about to suspend us.
-        [weakSelf persistCheckpointSync];
-        [weakSelf endBackgroundTask];
+        typeof(self) strongSelf = weakSelf;
+        if (strongSelf != nil) {
+            if (strongSelf.isWorking && !strongSelf->_leftMidTurn) {
+                strongSelf->_leftMidTurn = YES;
+                strongSelf->_interruptedAt = NSDate.date;
+                [NSUserDefaults.standardUserDefaults setObject:strongSelf->_interruptedAt forKey:kInterruptedAtKey];
+            }
+            [strongSelf persistCheckpointSync];
+            [strongSelf endBackgroundTask];
+        }
     }];
     [self persistCheckpointSync];
 }

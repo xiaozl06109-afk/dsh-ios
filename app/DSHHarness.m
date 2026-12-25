@@ -197,7 +197,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 
     // A shorter interval trims up to 250 ms from the visible startup tail
     // without adding meaningful work during the roughly 20-second guest boot.
-    self.probe = [[DSHReadinessProbe alloc] initWithURL:self.baseURL interval:0.25 timeout:self.startupTimeout];
+    self.probe = [[DSHReadinessProbe alloc] initWithURL:self.baseURL interval:1.0 timeout:self.startupTimeout];
     [self.probe startWithHandler:^(BOOL ready, NSTimeInterval elapsed) {
         typeof(self) self = weakSelf;
         if (self == nil || generation != self.launchGeneration)
@@ -250,7 +250,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 /// first WebView load already carries the token; servers without a token simply
 /// pay the short grace period.
 - (void)awaitWebTokenThenBecomeReadyWithElapsed:(NSTimeInterval)elapsed generation:(NSUInteger)generation {
-    if (self.authToken.length > 0 || self.tokenWaitAttempts >= 20) {
+    if (self.authToken.length > 0 || self.tokenWaitAttempts >= )80 {
         [self becomeReadyWithElapsed:elapsed];
         return;
     }

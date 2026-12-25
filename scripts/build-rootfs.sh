@@ -112,13 +112,32 @@ npx --yes node-gyp rebuild --nodedir=/usr 2>&1 | tail -1
 test -f build/Release/pty.node
 # Pre-create the web profile and warm the Node 22 V8 compile cache so first
 # launch on device skips scaffolding and cuts ESM parse CPU overhead.
-mkdir -p /usr/local/share/dsh/node-compile-cache
+mkdir -p /usr/local/share/dsh/node-compile-cache /root/workspace /root/.dsh
 NODE_COMPILE_CACHE=/usr/local/share/dsh/node-compile-cache \
-    node --expose-internals /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js --profile web --dump-config >/dev/null
+    node --expose-internals --max-old-space-size=512 --max-semi-space-size=16 \
+    /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js --profile web --dump-config >/dev/null
 install -m 0644 /usr/local/share/dsh/cordis.patch.yml /root/.dsh/profiles/web/cordis.patch.yml
-# Home-level layer: applies to every profile (see rootfs/overlay/.../home.patch.yml).
 install -m 0644 /usr/local/share/dsh/home.patch.yml /root/.dsh/cordis.patch.yml
-mkdir -p /root/workspace
+NODE_COMPILE_CACHE=/usr/local/share/dsh/node-compile-cache \
+    node --expose-internals --max-old-space-size=512 --max-semi-space-size=16 \
+    /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js \
+    web --host 127.0.0.1 --port 3099 --no-open >/tmp/dsh-warm.log 2>&1 &
+WARM_PID=\$!
+WARM_I=0
+while [ "\$WARM_I" -lt 180 ]; do
+    if grep -q "dsh web:" /tmp/dsh-warm.log 2>/dev/null; then
+        break
+    fi
+    if ! kill -0 "\$WARM_PID" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+    WARM_I=\$((WARM_I + 1))
+done
+kill -TERM "\$WARM_PID" 2>/dev/null || true
+wait "\$WARM_PID" 2>/dev/null || true
+rm -f /tmp/dsh-warm.log
+printf 'v1.0.25-web-warmed\n' > /usr/local/share/dsh/node-compile-cache/.dsh-cache-stamp
 # Slim down: build tooling is only needed for node-pty.
 apk del --no-progress nodejs-dev python3 make g++ >/dev/null 2>&1 || true
 apk add --no-progress libstdc++ libgcc >/dev/null

@@ -60,13 +60,17 @@ cd "$DSH_WORKSPACE"
 
 # Reuse Node 22 V8 compile cache to cut cold-start CPU spike under iSH.
 export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$DSH_HOME/node-compile-cache}"
-if [ ! -d "$NODE_COMPILE_CACHE" ] && [ -d /usr/local/share/dsh/node-compile-cache ]; then
-    cp -a /usr/local/share/dsh/node-compile-cache "$NODE_COMPILE_CACHE" 2>/dev/null || true
+if [ -d /usr/local/share/dsh/node-compile-cache ]; then
+    if [ ! -d "$NODE_COMPILE_CACHE" ] || ! cmp -s /usr/local/share/dsh/node-compile-cache/.dsh-cache-stamp "$NODE_COMPILE_CACHE/.dsh-cache-stamp" 2>/dev/null; then
+        rm -rf "$NODE_COMPILE_CACHE"
+        cp -a /usr/local/share/dsh/node-compile-cache "$NODE_COMPILE_CACHE" 2>/dev/null || true
+    fi
 fi
 
 # --expose-internals: cordis-plugin-hmr needs Node internals; the prebuilt
 # node-addon-require-builtin shim has no musl build, so use the flag instead.
-# Cap V8 heap to reduce iOS background Jetsam pressure.
-exec node --expose-internals --max-old-space-size=256 --max-semi-space-size=8 \
+# Give V8 enough heap/semi-space to avoid GC thrashing during jitless boot and
+# OOM/hang after Web UI load, while still staying below iOS Jetsam limits.
+exec node --expose-internals --max-old-space-size=512 --max-semi-space-size=16 \
     /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js \
-    web --host 127.0.0.1 --port "$PORT" "$@"
+    web --host 127.0.0.1 --port "$PORT" --no-open "$@"

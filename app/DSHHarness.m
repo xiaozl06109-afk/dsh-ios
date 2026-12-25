@@ -250,7 +250,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 /// first WebView load already carries the token; servers without a token simply
 /// pay the short grace period.
 - (void)awaitWebTokenThenBecomeReadyWithElapsed:(NSTimeInterval)elapsed generation:(NSUInteger)generation {
-    if (self.authToken.length > 0 || self.tokenWaitAttempts >= )80 {
+    if (self.authToken.length > 0 || self.tokenWaitAttempts >= 80) {
         [self becomeReadyWithElapsed:elapsed];
         return;
     }

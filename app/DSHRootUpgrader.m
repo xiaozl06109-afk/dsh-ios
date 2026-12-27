@@ -176,8 +176,11 @@ static NSString *const kPrevMountPoint = @"/mnt/dsh-previous-root";
         @"  rm -rf /root/.dsh.pre-migration; "
         @"fi; "
         @"mkdir -p /root/.dsh; "
-        @"install -m 0644 /usr/local/share/dsh/home.patch.yml /root/.dsh/cordis.patch.yml; "
-        @"[ -d /root/.dsh/profiles/web ] && install -m 0644 /usr/local/share/dsh/cordis.patch.yml /root/.dsh/profiles/web/cordis.patch.yml; "
+        // Merge, never overwrite: the profile patch holds settings-UI
+        // entries (welcome acknowledgement, model choice) that must survive
+        // migration. Merge failure keeps the migrated file as-is.
+        @"node /usr/local/share/dsh/merge-patch.js /usr/local/share/dsh/home.patch.yml /root/.dsh/cordis.patch.yml || true; "
+        @"if [ -d /root/.dsh/profiles/web ]; then node /usr/local/share/dsh/merge-patch.js /usr/local/share/dsh/cordis.patch.yml /root/.dsh/profiles/web/cordis.patch.yml || true; fi; "
         @"if [ -d \"$P/root/workspace\" ]; then "
         @"  rm -rf /root/workspace.migrating; "
         @"  mkdir -p /root/workspace.migrating; "

@@ -105,18 +105,39 @@
 }
 
 + (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout completion:(void (^)(BOOL))completion {
+    [self checkURL:url timeout:timeout completion:^(BOOL alive, DSHProbeFailure failure) {
+        if (completion) completion(alive);
+    }];
+}
+
++ (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout
+      completion:(void (^)(BOOL alive, DSHProbeFailure failure))detailedCompletion {
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.timeoutIntervalForRequest = timeout;
     config.timeoutIntervalForResource = timeout;
     config.requestCachePolicy = NSURLRequestReloadIgnoringLocalAndRemoteCacheData;
+    config.waitsForConnectivity = NO;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:config];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
     req.HTTPMethod = @"HEAD";
     [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         BOOL ok = NO;
+        DSHProbeFailure failure = DSHProbeFailureNone;
         if ([response isKindOfClass:NSHTTPURLResponse.class])
             ok = ((NSHTTPURLResponse *) response).statusCode < 500;
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(ok); });
+        if (!ok) {
+            if (error.code == NSURLErrorTimedOut)
+                failure = DSHProbeFailureTimeout;
+            else if (error.code == NSURLErrorCannotConnectToHost ||
+                     error.code == NSURLErrorNetworkConnectionLost ||
+                     error.code == NSURLErrorCannotFindHost)
+                failure = DSHProbeFailureRefused;
+            else
+                failure = DSHProbeFailureOther;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (detailedCompletion) detailedCompletion(ok, failure);
+        });
         [session finishTasksAndInvalidate];
     }] resume];
 }

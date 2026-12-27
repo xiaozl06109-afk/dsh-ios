@@ -33,6 +33,17 @@ typedef void (^DSHReadinessHandler)(BOOL ready, NSTimeInterval elapsed);
 /// One-shot check: YES if the URL currently answers 2xx/3xx within `timeout`.
 + (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout completion:(void (^)(BOOL alive))completion;
 
+/// Why a one-shot check failed. Refused/reset means nothing is listening;
+/// timeout usually means the emulated guest is busy, not dead.
+typedef NS_ENUM(NSInteger, DSHProbeFailure) {
+    DSHProbeFailureNone = 0,
+    DSHProbeFailureRefused,
+    DSHProbeFailureTimeout,
+    DSHProbeFailureOther,
+};
++ (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout
+      completion:(void (^)(BOOL alive, DSHProbeFailure failure))detailedCompletion;
+
 @end
 
 NS_ASSUME_NONNULL_END

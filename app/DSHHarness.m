@@ -14,6 +14,22 @@
 
 NSNotificationName const DSHHarnessStateDidChangeNotification = @"DSHHarnessStateDidChangeNotification";
 NSNotificationName const DSHHarnessAuthTokenDidChangeNotification = @"DSHHarnessAuthTokenDidChange";
+NSNotificationName const DSHHarnessModelListingAuthDidChangeNotification = @"DSHHarnessModelListingAuthDidChange";
+
+/// Exit codes above 128 are 128+signal in the guest shell convention.
+/// Naming the signal turns "exit 132" into an actionable death cause
+/// (132 = SIGILL: native code hit an instruction iSH does not implement).
+static NSString *DSHSignalNameForExitCode(int exitCode) {
+    if (exitCode <= 128 || exitCode > 128 + 64) return nil;
+    switch (exitCode - 128) {
+        case 4: return @"SIGILL（非法指令，原生模块与模拟器不兼容）";
+        case 6: return @"SIGABRT（进程自杀，常见于 V8 OOM/断言）";
+        case 9: return @"SIGKILL（被系统杀掉，常见于内存压力）";
+        case 11: return @"SIGSEGV（段错误）";
+        case 15: return @"SIGTERM";
+        default: return [NSString stringWithFormat:@"信号 %d", exitCode - 128];
+    }
+}
 static NSString *const kExpectedStartupKey = @"DSHExpectedStartupDuration";
 static const NSTimeInterval kDefaultExpectedStartup = 25;
 static NSString *const kRecentFailuresKey = @"DSHHarnessRecentFailures.1";
@@ -48,8 +64,12 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 @property (nonatomic) BOOL healthCheckInFlight;
 @property (nonatomic) NSMutableArray<void (^)(BOOL)> *healthCheckCompletions;
 @property (nonatomic) BOOL tracksPersistentFailures;
-@property (nonatomic, copy, nullable) NSString *authToken;
+@property (nonatomic, copy, readwrite, nullable) NSString *authToken;
+@property (nonatomic, readwrite) BOOL modelListingAuthFailed;
 @property (nonatomic) NSUInteger tokenWaitAttempts;
+/// Last guest stderr lines, flushed to the persistent log on exit: a
+/// SIGILL death otherwise leaves no trace of what the guest last said.
+@property (nonatomic) NSMutableArray<NSString *> *recentStderr;
 @end
 
 @implementation DSHHarness
@@ -74,6 +94,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         _maxConsecutiveCrashes = 4;
         _state = DSHHarnessStateIdle;
         _healthCheckCompletions = [NSMutableArray array];
+        _recentStderr = [NSMutableArray array];
         _tracksPersistentFailures = [launcher isKindOfClass:DSHGuestLauncher.class];
         [NSNotificationCenter.defaultCenter addObserver:self
                                                selector:@selector(didReceiveMemoryWarning:)
@@ -211,6 +232,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
                                   environment:env
                                          line:^(NSString *line, BOOL isStdErr) {
         [weakSelf.log append:line];
+        [weakSelf noteGuestLine:line isStdErr:isStdErr generation:generation];
         [weakSelf noteServerLine:line generation:generation port:port];
     } exit:^(int exitCode) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -246,6 +268,35 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
             [self scheduleRelaunchAfterFailure];
         }
     }];
+}
+
+/// Watches guest output for death-cause breadcrumbs (stderr tail) and the
+/// model-listing 401 that silently pins stale model labels.
+- (void)noteGuestLine:(NSString *)line isStdErr:(BOOL)isStdErr generation:(NSUInteger)generation {
+    if (isStdErr) {
+        @synchronized (self.recentStderr) {
+            [self.recentStderr addObject:line];
+            while (self.recentStderr.count > 30)
+                [self.recentStderr removeObjectAtIndex:0];
+        }
+    }
+    BOOL authFailed = [line containsString:@"model listing"] && [line containsString:@"HTTP 401"];
+    BOOL listingOK = [line containsString:@"model listing"] && [line containsString:@"loaded"];
+    if (!authFailed && !listingOK) return;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        typeof(self) self = weakSelf;
+        if (self == nil || generation != self.launchGeneration) return;
+        if (authFailed && !self.modelListingAuthFailed) {
+            self.modelListingAuthFailed = YES;
+            [self.log appendCritical:@"[dsh-ios] ⚠️ DeepSeek API key 被拒绝（401）：请在 Models 页重填 key，模型列表暂用内置目录"];
+            [NSNotificationCenter.defaultCenter postNotificationName:DSHHarnessModelListingAuthDidChangeNotification object:self];
+        } else if (listingOK && self.modelListingAuthFailed) {
+            self.modelListingAuthFailed = NO;
+            [self.log appendCritical:@"[dsh-ios] model listing 已恢复，API key 有效"];
+            [NSNotificationCenter.defaultCenter postNotificationName:DSHHarnessModelListingAuthDidChangeNotification object:self];
+        }
+    });
 }
 
 /// dsh 0.2+ gates the browser UI behind a per-launch token printed on stdout
@@ -331,8 +382,21 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         self.state = DSHHarnessStateStopped;
         return;
     }
-    self.lastError = [NSString stringWithFormat:@"dsh-serve 退出，退出码 %d。", exitCode];
+    NSString *signalName = DSHSignalNameForExitCode(exitCode);
+    self.lastError = signalName
+        ? [NSString stringWithFormat:@"dsh-serve 被 %@ 杀死（退出码 %d）。", signalName, exitCode]
+        : [NSString stringWithFormat:@"dsh-serve 退出，退出码 %d。", exitCode];
     [self.log appendCritical:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
+    NSArray<NSString *> *stderrTail;
+    @synchronized (self.recentStderr) {
+        stderrTail = [self.recentStderr copy];
+        [self.recentStderr removeAllObjects];
+    }
+    if (stderrTail.count) {
+        [self.log appendCritical:@"[dsh-ios] guest stderr 尾部："];
+        for (NSString *l in stderrTail)
+            [self.log appendCritical:[@"  " stringByAppendingString:l]];
+    }
     // A long-lived server that dies is a fresh incident, not a crash loop.
     if (-self.lastLaunchAt.timeIntervalSinceNow > 120)
         self.consecutiveCrashes = 0;
@@ -401,34 +465,56 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     [self probeAliveAttempt:1 generation:self.launchGeneration url:self.baseURL];
 }
 
-/// A single HEAD timeout is a weak death signal on this device: the server
-/// runs under an emulator and is routinely busy for seconds while a page
-/// loads or the DeepSeek model list is fetched. Give it up to three tries
-/// (15 s each, 2 s apart) before declaring it dead and restarting it.
+/// Foreground health check. Two signals, because one lies: the guest is
+/// an emulator, so a HEAD that times out usually means "busy", while a
+/// refused connection means nothing is listening. Only refused/reset on
+/// every attempt (or a dead guest pid) declares death; timeouts with a
+/// live pid are treated as busy and never trigger a restart.
 - (void)probeAliveAttempt:(NSInteger)attempt generation:(NSUInteger)generation url:(NSURL *)url {
+    // First probe waits a beat: right after foregrounding the guest may
+    // still be thawing and refuse connections it would accept 2s later.
+    NSTimeInterval delay = attempt == 1 ? 2.5 : 2.0;
     __weak typeof(self) weakSelf = self;
-    [DSHReadinessProbe checkURL:url timeout:15 completion:^(BOOL alive) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (delay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
         typeof(self) self = weakSelf;
-        if (self == nil)
-            return;
-        BOOL stillCurrent = generation == self.launchGeneration && self.state == DSHHarnessStateReady;
-        if (!alive && stillCurrent && attempt < 3) {
-            [self.log append:[NSString stringWithFormat:@"[dsh-ios] health check %ld/3 timed out; retrying", (long) attempt]];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (2.0 * NSEC_PER_SEC)),
-                           dispatch_get_main_queue(), ^{
-                typeof(self) self = weakSelf;
-                if (self == nil)
-                    return;
-                if (generation != self.launchGeneration || self.state != DSHHarnessStateReady) {
-                    [self finishHealthCheckAlive:NO generation:generation];
-                    return;
-                }
-                [self probeAliveAttempt:attempt + 1 generation:generation url:url];
-            });
+        if (self == nil) return;
+        if (generation != self.launchGeneration || self.state != DSHHarnessStateReady) {
+            [self finishHealthCheckAlive:NO generation:generation];
             return;
         }
-        [self finishHealthCheckAlive:alive generation:generation];
-    }];
+        if (self.guestPid <= 0) {
+            [self.log append:@"[dsh-ios] health check: guest pid gone; restarting server"];
+            [self finishHealthCheckAlive:NO generation:generation];
+            return;
+        }
+        [DSHReadinessProbe checkURL:url timeout:8 completion:^(BOOL alive, DSHProbeFailure failure) {
+            typeof(self) self = weakSelf;
+            if (self == nil) return;
+            BOOL stillCurrent = generation == self.launchGeneration && self.state == DSHHarnessStateReady;
+            if (alive || !stillCurrent) {
+                [self finishHealthCheckAlive:alive generation:generation];
+                return;
+            }
+            NSString *kind = failure == DSHProbeFailureTimeout ? @"超时（guest 忙碌）"
+                           : failure == DSHProbeFailureRefused ? @"连接被拒"
+                           : @"其他错误";
+            [self.log append:[NSString stringWithFormat:@"[dsh-ios] health check %ld/3 %@; retrying",
+                              (long) attempt, kind]];
+            if (attempt < 3) {
+                [self probeAliveAttempt:attempt + 1 generation:generation url:url];
+                return;
+            }
+            if (failure == DSHProbeFailureTimeout && self.guestPid > 0) {
+                // Busy, not dead: restarting here was the false-positive
+                // that interrupted turns after backgrounding.
+                [self.log append:@"[dsh-ios] health check: 3 次超时但 guest 进程存活，按忙碌处理，不重启"];
+                [self finishHealthCheckAlive:YES generation:generation];
+                return;
+            }
+            [self finishHealthCheckAlive:NO generation:generation];
+        }];
+    });
 }
 
 - (void)finishHealthCheckAlive:(BOOL)alive generation:(NSUInteger)generation {
@@ -437,7 +523,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     [self.healthCheckCompletions removeAllObjects];
     BOOL stillCurrent = generation == self.launchGeneration && self.state == DSHHarnessStateReady;
     if (!alive && stillCurrent) {
-        [self.log append:@"[dsh-ios] health check failed; restarting server"];
+        [self.log append:@"[dsh-ios] health check failed（连接被拒或进程已死）; restarting server"];
         [self restart];
     }
     for (void (^callback)(BOOL) in completions)

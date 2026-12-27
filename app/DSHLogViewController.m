@@ -57,6 +57,9 @@
 
 - (void)refresh {
     NSString *current = [self.log.lines componentsJoinedByString:@"\n"];
+    if ([current containsString:@"API key 被拒绝"] &&
+        ![current containsString:@"model listing 已恢复"])
+        current = [@"⚠️ DeepSeek API key 已失效（401）：请在 Models 页重填 key。\n\n" stringByAppendingString:current];
     NSString *text = current;
     if (self.log.previousLaunchTail.length) {
         // The previous launch's tail is where the death cause lives after a

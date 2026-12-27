@@ -27,6 +27,9 @@ extern NSNotificationName const DSHHarnessStateDidChangeNotification;
 /// Posted on the main thread when the server's web-auth token is captured
 /// (dsh 0.2+ prints it on stdout with the "dsh web: ...?token=" line).
 extern NSNotificationName const DSHHarnessAuthTokenDidChangeNotification;
+/// Posted when model listing reports HTTP 401 (saved DeepSeek key rejected)
+/// or recovers. Check -modelListingAuthFailed for the current value.
+extern NSNotificationName const DSHHarnessModelListingAuthDidChangeNotification;
 
 /// Everything DSHHarness needs from the emulator, so tests can fake it.
 @protocol DSHGuestProcessLauncher <NSObject>
@@ -58,6 +61,14 @@ extern NSNotificationName const DSHHarnessAuthTokenDidChangeNotification;
 @property (nonatomic, readonly, nullable) NSString *lastError;
 @property (nonatomic, readonly) int guestPid;
 @property (nonatomic, readonly) NSTimeInterval lastStartupDuration;
+/// Current per-launch web auth token (nil until captured). The UI compares
+/// it against the token the loaded page was fetched with to self-heal after
+/// a same-port restart.
+@property (nonatomic, readonly, nullable) NSString *authToken;
+/// YES when the guest's model listing last failed with HTTP 401: the saved
+/// DeepSeek API key is being rejected and the UI falls back to the bundled
+/// catalog (stale model labels). Cleared on a successful listing.
+@property (nonatomic, readonly) BOOL modelListingAuthFailed;
 /// Expected time from launch to first HTTP answer, from previous runs on this
 /// device (25 s until measured once). Used for the startup progress estimate.
 @property (nonatomic, readonly) NSTimeInterval expectedStartupDuration;

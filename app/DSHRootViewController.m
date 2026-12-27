@@ -51,6 +51,7 @@ static UIFont *DSHFont(UIFont *base) {
 @property (nonatomic) UIButton *activityIndicatorButton;
 @property (nonatomic, nullable) TerminalViewController *terminalVC;
 @property (nonatomic) uint16_t loadedPort;
+@property (nonatomic, copy, nullable) NSString *loadedToken;
 @property (nonatomic) BOOL pageLoaded;
 @property (nonatomic) NSUInteger pageLoadGeneration;
 @property (nonatomic) NSMutableDictionary<NSValue *, NSURL *> *downloadDestinations;
@@ -80,6 +81,8 @@ static UIFont *DSHFont(UIFont *base) {
                                                name:DSHTurnWasInterruptedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(authTokenChanged:)
                                                name:DSHHarnessAuthTokenDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(modelListingAuthChanged:)
+                                               name:DSHHarnessModelListingAuthDidChangeNotification object:nil];
     [self applyHarnessState];
     [self updateControlBarForTraitCollection];
 }
@@ -121,9 +124,29 @@ static UIFont *DSHFont(UIFont *base) {
 /// one call per frame and scrolls a focused composer into view after the
 /// keyboard has settled.
 - (void)installWebScriptsForConfiguration:(WKWebViewConfiguration *)config {
+    // Web P0 mobile fit: the desktop UI otherwise overflows iPhone portrait
+    // (sidebar truncation, composer under the home indicator, dialogs wider
+    // than the screen, horizontal scroll). Viewport meta is ensured first;
+    // CSS then caps widths and respects safe areas.
     NSString *css = @"(function(){"
+        "var m=document.querySelector('meta[name=viewport]');"
+        "if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}"
+        "m.content='width=device-width,initial-scale=1,viewport-fit=cover';"
         "var s=document.createElement('style');"
-        "s.textContent='[data-message-id],[class*=\"message-row\"],[class*=\"message-item\"]{content-visibility:auto;contain-intrinsic-size:auto 120px;}html{-webkit-text-size-adjust:100%;}*{-webkit-tap-highlight-color:transparent;}';"
+        "s.textContent=["
+        "'html{-webkit-text-size-adjust:100%;}',"
+        "'*{-webkit-tap-highlight-color:transparent;box-sizing:border-box;}',"
+        "'html,body{max-width:100%;overflow-x:hidden;}',"
+        "'body{font-family:-apple-system,system-ui,sans-serif;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);}',"
+        "'img,video,canvas,svg{max-width:100%;height:auto;}',"
+        "'pre,table{display:block;max-width:100%;overflow-x:auto;}',"
+        "'[class*=sidebar],[class*=Sidebar],[class*=drawer],[class*=Drawer]{max-width:85vw !important;}',"
+        "'[role=dialog],[class*=dialog],[class*=Dialog],[class*=modal],[class*=Modal]{max-width:calc(100vw - 32px) !important;max-height:calc(100dvh - 48px) !important;overflow-y:auto;}',"
+        "'input,textarea,select{font-size:16px !important;}',"
+        "'[class*=composer],[class*=Composer],[class*=input-area],[class*=InputArea]{padding-bottom:env(safe-area-inset-bottom);max-width:100vw;}',"
+        "'button,[role=button]{min-height:44px;}',"
+        "'[data-message-id],[class*=message-row],[class*=message-item]{content-visibility:auto;contain-intrinsic-size:auto 120px;max-width:100%;}'"
+        "].join('');"
         "document.head&&document.head.appendChild(s);"
         "})();";
     NSString *js = @"(function(){"
@@ -356,6 +379,13 @@ static UIFont *DSHFont(UIFont *base) {
     switch (h.state) {
         case DSHHarnessStateIdle:
         case DSHHarnessStateStarting:
+            // Any (re)start invalidates the loaded page: a same-port
+            // restart mints a new auth token, and the old page would keep
+            // calling settings APIs with the dead one (welcome-notice
+            // "cannot save" red text, key refill not sticking).
+            self.pageLoaded = NO;
+            self.loadedPort = 0;
+            self.loadedToken = nil;
             [self.overlay showStarting:@"正在启动 DeepSeek Harness…"];
             [self.overlay setProgressStartedAt:h.launchStartedAt ?: NSDate.date expected:h.expectedStartupDuration];
             break;
@@ -364,20 +394,28 @@ static UIFont *DSHFont(UIFont *base) {
             [self.overlay setProgressStartedAt:nil expected:0];
             self.pageLoaded = NO;
             self.loadedPort = 0;
+            self.loadedToken = nil;
             break;
         case DSHHarnessStateReady:
-            if (!self.pageLoaded || self.loadedPort != h.port)
+            if (!self.pageLoaded || self.loadedPort != h.port ||
+                ![self.loadedToken isEqualToString:h.authToken ?: @""])
                 [self loadHarness];
             else
                 [self.overlay hide];
             break;
         case DSHHarnessStateFailed:
+            self.pageLoaded = NO;
+            self.loadedToken = nil;
             [self.overlay showFailure:h.lastError ?: @"无法启动 Harness。"];
             break;
         case DSHHarnessStateStopped:
+            self.pageLoaded = NO;
+            self.loadedToken = nil;
             [self.overlay showFailure:@"Harness 已停止。"];
             break;
     }
+    if (h.modelListingAuthFailed && h.state == DSHHarnessStateReady)
+        self.titleLabel.text = @"DSH · API key 已失效，请在 Models 页重填";
 }
 
 - (void)loadHarness {
@@ -387,6 +425,7 @@ static UIFont *DSHFont(UIFont *base) {
     [self.overlay showStarting:@"正在加载界面…"];
     [self.overlay setProgressStartedAt:nil expected:0];
     self.loadedPort = DSHHarness.shared.port;
+    self.loadedToken = DSHHarness.shared.authToken ?: @"";
     self.pageLoaded = NO;
     self.pageLoadGeneration++;
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
@@ -398,8 +437,26 @@ static UIFont *DSHFont(UIFont *base) {
 /// saw the 401 and went Ready (slow launches read pipes later than sockets).
 /// Reload the page with the tokenized URL as soon as it arrives.
 - (void)authTokenChanged:(NSNotification *)note {
+    // Ready: reload now with the fresh token. Starting: do not drop the
+    // event — applyHarnessState compares loadedToken on Ready and reloads
+    // then, so a token captured mid-start is never swallowed.
     if (DSHHarness.shared.state == DSHHarnessStateReady)
         [self loadHarness];
+}
+
+- (void)modelListingAuthChanged:(NSNotification *)note {
+    [self applyHarnessState];
+    if (DSHHarness.shared.modelListingAuthFailed) {
+        // Title alone is easy to miss while filling the key; say it once.
+        UIAlertController *alert = [UIAlertController
+            alertControllerWithTitle:@"DeepSeek API key 已失效"
+            message:@"模型列表拉取被拒绝（401），页面显示的是内置目录，模型版本标签可能过期。请在 Models 页重新填写有效的 key。"
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+        UIViewController *presenter = self.presentedViewController ?: self;
+        if (presenter.presentedViewController == nil)
+            [presenter presentViewController:alert animated:YES completion:nil];
+    }
 }
 
 - (void)sceneDidBecomeActive {

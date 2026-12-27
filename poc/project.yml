@@ -1,0 +1,28 @@
+name: DshPoc
+options:
+  bundleIdPrefix: com.xiaozl.dshpoc
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  DshPoc:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: js
+        type: folder
+    dependencies:
+      - framework: Vendor/NodeMobile.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaozl.dshpoc
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchStoryboardName: ""
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # loopback http for WKWebView -> local node server
+        INFOPLIST_KEY_NSAppTransportSecurity: '{"NSAllowsLocalNetworking": true}'

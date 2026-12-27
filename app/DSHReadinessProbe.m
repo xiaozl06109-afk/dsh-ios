@@ -104,12 +104,6 @@
     [task resume];
 }
 
-+ (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout completion:(void (^)(BOOL))completion {
-    [self checkURL:url timeout:timeout completion:^(BOOL alive, DSHProbeFailure failure) {
-        if (completion) completion(alive);
-    }];
-}
-
 + (void)checkURL:(NSURL *)url timeout:(NSTimeInterval)timeout
       completion:(void (^)(BOOL alive, DSHProbeFailure failure))detailedCompletion {
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;

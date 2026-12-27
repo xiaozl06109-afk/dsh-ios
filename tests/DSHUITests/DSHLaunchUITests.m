@@ -202,7 +202,11 @@ static const NSTimeInterval kBootTimeout = 300;   // first launch imports the ro
 
 - (void)testTerminalOpensAndDismisses {
     [self waitForHarnessReady];
-    XCUIElement *terminal = self.app.buttons[@"dsh.terminal"];
+    // Terminal lives in the overflow menu, not on the control bar.
+    XCUIElement *menu = self.app.buttons[@"dsh.menu"];
+    XCTAssertTrue([menu waitForExistenceWithTimeout:10]);
+    [menu tap];
+    XCUIElement *terminal = self.app.buttons[@"终端"];
     XCTAssertTrue([terminal waitForExistenceWithTimeout:10]);
     [terminal tap];
     // The iSH terminal is an hterm web view inside a sheet.

@@ -159,13 +159,36 @@ static NSString *const kPrevMountPoint = @"/mnt/dsh-previous-root";
     // the patch files this image ships. Copy the whole directory for the data,
     // then put this image's patches back — otherwise an update silently keeps
     // the previous image's configuration, including which plugins are mounted.
+    // Stage every copy first and only swap into place after it verifies, so
+    // a failed cp (full disk, emulator IO error) leaves the current root's
+    // data intact and the pending marker retries next launch.
     NSString *script = [NSString stringWithFormat:
         @"set -e; P=%@; "
-        @"if [ -d \"$P/root/.dsh\" ]; then rm -rf /root/.dsh && cp -a \"$P/root/.dsh\" /root/.dsh; fi; "
+        @"if [ -d \"$P/root/.dsh\" ]; then "
+        @"  rm -rf /root/.dsh.migrating; "
+        @"  cp -a \"$P/root/.dsh\" /root/.dsh.migrating; "
+        @"  test -d /root/.dsh.migrating; "
+        @"  if [ -e /root/.dsh ] || [ -L /root/.dsh ]; then "
+        @"    rm -rf /root/.dsh.pre-migration; "
+        @"    mv /root/.dsh /root/.dsh.pre-migration; "
+        @"  fi; "
+        @"  mv /root/.dsh.migrating /root/.dsh; "
+        @"  rm -rf /root/.dsh.pre-migration; "
+        @"fi; "
+        @"mkdir -p /root/.dsh; "
         @"install -m 0644 /usr/local/share/dsh/home.patch.yml /root/.dsh/cordis.patch.yml; "
         @"[ -d /root/.dsh/profiles/web ] && install -m 0644 /usr/local/share/dsh/cordis.patch.yml /root/.dsh/profiles/web/cordis.patch.yml; "
-        @"if [ -d \"$P/root/workspace\" ]; then mkdir -p /root/workspace && cp -a \"$P/root/workspace/.\" /root/workspace/; fi; "
-        @"for f in .gitconfig .ssh .npmrc .profile .ashrc; do [ -e \"$P/root/$f\" ] && cp -a \"$P/root/$f\" /root/ || true; done; "
+        @"if [ -d \"$P/root/workspace\" ]; then "
+        @"  rm -rf /root/workspace.migrating; "
+        @"  mkdir -p /root/workspace.migrating; "
+        @"  cp -a \"$P/root/workspace/.\" /root/workspace.migrating/; "
+        @"  mkdir -p /root/workspace; "
+        @"  cp -a /root/workspace.migrating/. /root/workspace/; "
+        @"  rm -rf /root/workspace.migrating; "
+        @"fi; "
+        @"for f in .gitconfig .ssh .npmrc .profile .ashrc; do "
+        @"  if [ -e \"$P/root/$f\" ] || [ -L \"$P/root/$f\" ]; then cp -a \"$P/root/$f\" /root/; fi; "
+        @"done; "
         @"echo MIGRATION-DONE", kPrevMountPoint];
     __block BOOL sawDone = NO;
     [ISHShellExecutor executeCommand:script lineCallback:^(NSString *line, BOOL isStdErr) {

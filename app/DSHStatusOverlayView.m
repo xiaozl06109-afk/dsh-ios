@@ -39,14 +39,14 @@ static UIFont *DSHOverlayFont(UIFont *base) {
 
         UILabel *title = [UILabel new];
         title.text = @"DSH";
-        title.font = DSHOverlayFont([UIFont monospacedSystemFontOfSize:40 weight:UIFontWeightBold]);
+        title.font = DSHOverlayFont([UIFont systemFontOfSize:28 weight:UIFontWeightBold]);
         title.adjustsFontForContentSizeCategory = YES;
         title.textColor = UIColor.labelColor;
         title.textAlignment = NSTextAlignmentCenter;
         self.titleLabel = title;
 
         UILabel *subtitle = [UILabel new];
-        subtitle.text = @"DeepSeek Harness · 本机 Linux 虚拟机";
+        subtitle.text = @"正在准备你的工作空间";
         subtitle.font = DSHOverlayFont([UIFont systemFontOfSize:14 weight:UIFontWeightRegular]);
         subtitle.adjustsFontForContentSizeCategory = YES;
         subtitle.textColor = UIColor.secondaryLabelColor;
@@ -85,14 +85,15 @@ static UIFont *DSHOverlayFont(UIFont *base) {
         self.elapsedLabel = elapsed;
 
         UITextView *log = [UITextView new];
+        log.hidden = YES;
         log.editable = NO;
         log.selectable = YES;
         log.font = DSHOverlayFont([UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular]);
         log.adjustsFontForContentSizeCategory = YES;
         log.textColor = UIColor.secondaryLabelColor;
         log.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.6];
-        log.layer.cornerRadius = 8;
-        log.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
+        log.layer.cornerRadius = 16;
+        log.textContainerInset = UIEdgeInsetsMake(12, 12, 12, 12);
         log.accessibilityIdentifier = @"dsh.overlay.log";
         self.logView = log;
 
@@ -103,7 +104,7 @@ static UIFont *DSHOverlayFont(UIFont *base) {
 
         UIStackView *buttons = [[UIStackView alloc] initWithArrangedSubviews:@[self.retryButton, self.terminalButton, self.logButton]];
         buttons.axis = UILayoutConstraintAxisHorizontal;
-        buttons.spacing = 12;
+        buttons.spacing = 8;
         buttons.alignment = UIStackViewAlignmentCenter;
         self.buttons = buttons;
 
@@ -131,7 +132,7 @@ static UIFont *DSHOverlayFont(UIFont *base) {
             [progress.widthAnchor constraintEqualToAnchor:stack.widthAnchor constant:-40],
             [progress.heightAnchor constraintEqualToConstant:4],
             [log.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
-            [log.heightAnchor constraintEqualToConstant:170],
+            [log.heightAnchor constraintEqualToConstant:120],
             [stack.widthAnchor constraintGreaterThanOrEqualToConstant:280],
         ]];
     }
@@ -143,7 +144,8 @@ static UIFont *DSHOverlayFont(UIFont *base) {
     conf.title = title;
     conf.image = [UIImage systemImageNamed:symbol];
     conf.imagePadding = 6;
-    conf.cornerStyle = UIButtonConfigurationCornerStyleMedium;
+    conf.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+    conf.background.cornerRadius = 12;
     UIButton *b = [UIButton buttonWithConfiguration:conf primaryAction:nil];
     [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
@@ -158,6 +160,8 @@ static UIFont *DSHOverlayFont(UIFont *base) {
     self.alpha = 1;
     self.hidden = NO;
     self.showingFailure = NO;
+    self.subtitleLabel.hidden = NO;
+    self.logView.hidden = YES;
     self.messageLabel.text = message;
     self.messageLabel.textColor = UIColor.labelColor;
     [self.spinner startAnimating];
@@ -202,6 +206,8 @@ static UIFont *DSHOverlayFont(UIFont *base) {
     self.alpha = 1;
     self.hidden = NO;
     self.showingFailure = YES;
+    self.subtitleLabel.hidden = YES;
+    self.logView.hidden = NO;
     self.progress.hidden = YES;
     [self stopTimer];
     self.messageLabel.text = message;

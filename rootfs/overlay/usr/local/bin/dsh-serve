@@ -71,6 +71,9 @@ fi
 # node-addon-require-builtin shim has no musl build, so use the flag instead.
 # Give V8 enough heap/semi-space to avoid GC thrashing during jitless boot and
 # OOM/hang after Web UI load, while still staying below iOS Jetsam limits.
-exec node --expose-internals --max-old-space-size=512 --max-semi-space-size=16 \
+# 384MB (was 512 in v1.0.25): guest Node, the iSH emulator and WKWebView share
+# one app memory budget, and old-space is only part of Node's RSS. The kernel
+# node-flag injection (ish-arm64/kernel/exec.c) must stay in sync with this.
+exec node --expose-internals --max-old-space-size=384 --max-semi-space-size=8 \
     /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js \
     web --host 127.0.0.1 --port "$PORT" --no-open "$@"

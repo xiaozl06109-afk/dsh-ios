@@ -8,6 +8,9 @@
 #import "DSHReadinessProbe.h"
 #import "DSHGuestLauncher.h"
 #import "DSHStartupMetrics.h"
+#import <UIKit/UIApplication.h>
+#import <mach/mach.h>
+#import <os/proc.h>
 
 NSNotificationName const DSHHarnessStateDidChangeNotification = @"DSHHarnessStateDidChangeNotification";
 NSNotificationName const DSHHarnessAuthTokenDidChangeNotification = @"DSHHarnessAuthTokenDidChange";
@@ -72,6 +75,10 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         _state = DSHHarnessStateIdle;
         _healthCheckCompletions = [NSMutableArray array];
         _tracksPersistentFailures = [launcher isKindOfClass:DSHGuestLauncher.class];
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(didReceiveMemoryWarning:)
+                                                   name:UIApplicationDidReceiveMemoryWarningNotification
+                                                 object:nil];
     }
     return self;
 }
@@ -98,8 +105,29 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     if (_state == state)
         return;
     _state = state;
-    [self.log append:[NSString stringWithFormat:@"[dsh-ios] state -> %@", DSHHarnessStateName(state)]];
+    [self.log appendCritical:[NSString stringWithFormat:@"[dsh-ios] state -> %@", DSHHarnessStateName(state)]];
     [NSNotificationCenter.defaultCenter postNotificationName:DSHHarnessStateDidChangeNotification object:self];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self
+                                                  name:UIApplicationDidReceiveMemoryWarningNotification
+                                                object:nil];
+}
+
+/// Jetsam kills are silent; a memory warning with the remaining budget and
+/// footprint in the persistent log is often the only death-cause breadcrumb.
+- (void)didReceiveMemoryWarning:(NSNotification *)notification {
+    mach_task_basic_info_data_t info = {0};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    kern_return_t result = task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                                     (task_info_t) &info, &count);
+    const unsigned long long bytesPerMB = 1024ULL * 1024ULL;
+    unsigned long long availableMB = os_proc_available_memory() / bytesPerMB;
+    unsigned long long footprintMB = result == KERN_SUCCESS ? info.resident_size / bytesPerMB : 0;
+    [self.log appendCritical:[NSString stringWithFormat:
+        @"[dsh-ios] memory warning: available=%lluMB footprint=%lluMB state=%@ guestPid=%d",
+        availableMB, footprintMB, DSHHarnessStateName(self.state), self.guestPid]];
 }
 
 #pragma mark - Control
@@ -136,13 +164,17 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     NSAssert(NSThread.isMainThread, @"restart on main");
     [self.log append:@"[dsh-ios] restart requested"];
     [self stop];
+    NSUInteger generation = self.launchGeneration;
     self.userStopped = NO;
     self.consecutiveCrashes = 0;
     [self clearPersistentFailures];
     self.restartCount++;
     // Give the old process a moment to release the port.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (!self.userStopped)
+        // If start/reload launched meanwhile, generation moved on and this
+        // delayed launch must not create a second guest on the same port.
+        if (generation == self.launchGeneration && !self.userStopped &&
+            self.state == DSHHarnessStateStopped)
             [self launch];
     });
 }
@@ -179,7 +211,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
                                   environment:env
                                          line:^(NSString *line, BOOL isStdErr) {
         [weakSelf.log append:line];
-        [weakSelf noteServerLine:line];
+        [weakSelf noteServerLine:line generation:generation port:port];
     } exit:^(int exitCode) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf processExitedWithCode:exitCode generation:generation];
@@ -219,8 +251,11 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
 /// dsh 0.2+ gates the browser UI behind a per-launch token printed on stdout
 /// (`dsh web: http://127.0.0.1:PORT/?token=...`). Pick it out of the server's
 /// output; dsh 0.1 never prints one, and a missing token is not an error there.
-- (void)noteServerLine:(NSString *)line {
-    if (line.length < 10) return;
+- (void)noteServerLine:(NSString *)line generation:(NSUInteger)generation port:(uint16_t)port {
+    // Only the server's own banner counts. Agent/tool output echoing a
+    // "http://...?token=" line must not swap the token and reload the page.
+    line = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (![line hasPrefix:@"dsh web:"]) return;
     NSRange http = [line rangeOfString:@"http://"];
     if (http.location == NSNotFound) return;
     if ([line rangeOfString:@"token="].location == NSNotFound) return;
@@ -228,6 +263,10 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     NSRange ws = [tail rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (ws.location != NSNotFound) tail = [tail substringToIndex:ws.location];
     NSURLComponents *comp = [NSURLComponents componentsWithString:tail];
+    if (![comp.scheme isEqualToString:@"http"] ||
+        ![comp.host isEqualToString:@"127.0.0.1"] ||
+        ![comp.port isEqualToNumber:@(port)])
+        return;
     NSString *token = nil;
     for (NSURLQueryItem *item in comp.queryItems)
         if ([item.name isEqualToString:@"token"]) { token = item.value; break; }
@@ -236,7 +275,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         typeof(self) self = weakSelf;
-        if (self == nil) return;
+        if (self == nil || generation != self.launchGeneration) return;
         if (self.state != DSHHarnessStateStarting && self.state != DSHHarnessStateReady) return;
         if ([self.authToken isEqualToString:captured]) return;
         self.authToken = captured;
@@ -293,7 +332,7 @@ NSString *DSHHarnessStateName(DSHHarnessState state) {
         return;
     }
     self.lastError = [NSString stringWithFormat:@"dsh-serve 退出，退出码 %d。", exitCode];
-    [self.log append:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
+    [self.log appendCritical:[@"[dsh-ios] " stringByAppendingString:self.lastError]];
     // A long-lived server that dies is a fresh incident, not a crash loop.
     if (-self.lastLaunchAt.timeIntervalSinceNow > 120)
         self.consecutiveCrashes = 0;

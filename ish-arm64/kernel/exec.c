@@ -924,7 +924,7 @@ dword_t sys_execve(addr_t filename_addr, addr_t argv_addr, addr_t envp_addr) {
             static const char *inject_args_base[] = {
                 "--jitless",
                 "--no-lazy",
-                "--max-old-space-size=512",
+                "--max-old-space-size=384",
                 // Force single-threaded V8: in jitless mode the worker pool
                 // has no JIT to do, but V8 still creates the threads and
                 // they spend ~3s/startup blocked on futex/epoll waiting for

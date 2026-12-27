@@ -20,10 +20,17 @@ extern NSNotificationName const DSHLogBufferDidChangeNotification;
 @property (nonatomic, readonly) NSUInteger capacity;
 @property (nonatomic, readonly) NSUInteger count;
 
+/// Up to 500 lines from the last 256 KiB of the previous launch's log.
+@property (nonatomic, readonly, copy, nullable) NSString *previousLaunchTail;
+/// YES if the previous launch left its running marker behind.
+@property (nonatomic, readonly) BOOL previousLaunchAbnormal;
+
 /// Appends one line (trailing newlines stripped; noise lines the guest node
 /// prints on every start are dropped). Posts DSHLogBufferDidChangeNotification
 /// on the main queue.
 - (void)append:(NSString *)line;
+/// Appends a line and synchronizes the persistent log before returning.
+- (void)appendCritical:(NSString *)line;
 - (void)clear;
 
 /// Snapshot of the retained lines, oldest first.

@@ -113,6 +113,19 @@
     XCTAssertTrue([text containsString:@"<redacted>"]);
 }
 
+- (void)testLogBufferRedactsWebTokenAndSkKeys {
+    DSHLogBuffer *log = [[DSHLogBuffer alloc] initWithCapacity:10];
+    [log append:@"dsh web: http://127.0.0.1:3080/?token=web-secret-value&x=1"];
+    [log append:@"key is sk-testsecret1234567890 done"];
+    [log append:@"api_key=another-secret-value"];
+    NSString *text = [log.lines componentsJoinedByString:@"\n"];
+    XCTAssertFalse([text containsString:@"web-secret-value"]);
+    XCTAssertFalse([text containsString:@"sk-testsecret"]);
+    XCTAssertFalse([text containsString:@"another-secret-value"]);
+    XCTAssertTrue([text containsString:@"token=<redacted>"]);
+    XCTAssertTrue([text containsString:@"&x=1"], @"non-secret query params survive");
+}
+
 - (void)testReadinessProbeSucceedsWhenServerAnswers {
     DSHTestHTTPServer *server = [[DSHTestHTTPServer alloc] initWithPort:0];
     DSHReadinessProbe *probe = [[DSHReadinessProbe alloc] initWithURL:server.baseURL interval:0.1 timeout:5];

@@ -146,7 +146,7 @@ static inline int xX_main_Xx(int argc, char *const argv[], const char *envp) {
                 "--jitless",
                 "--no-lazy",
                 "--no-expose-wasm",
-                "--max-old-space-size=512",
+                "--max-old-space-size=384",
                 // Force single-threaded V8: in jitless mode worker threads
                 // have no JIT to do, but V8 still creates them and they
                 // block on futex/epoll waiting for the slow main thread.

@@ -56,7 +56,21 @@
 }
 
 - (void)refresh {
-    NSString *text = [self.log.lines componentsJoinedByString:@"\n"];
+    NSString *current = [self.log.lines componentsJoinedByString:@"\n"];
+    NSString *text = current;
+    if (self.log.previousLaunchTail.length) {
+        // The previous launch's tail is where the death cause lives after a
+        // restart; show it above this launch instead of hiding it in files.
+        NSMutableString *combined = [NSMutableString string];
+        if (self.log.previousLaunchAbnormal)
+            [combined appendString:@"⚠️ 上次异常退出（崩溃或被系统杀掉），以下是上次启动日志尾部：\n"];
+        else
+            [combined appendString:@"===== 上次启动日志（尾部）=====\n"];
+        [combined appendString:self.log.previousLaunchTail];
+        [combined appendString:@"\n\n===== 本次启动 =====\n"];
+        [combined appendString:current];
+        text = combined;
+    }
     BOOL atBottom = self.textView.contentOffset.y >= self.textView.contentSize.height - self.textView.bounds.size.height - 40;
     self.textView.text = text;
     if (atBottom && text.length)

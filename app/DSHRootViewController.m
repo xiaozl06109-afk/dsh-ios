@@ -49,7 +49,6 @@ static UIFont *DSHFont(UIFont *base) {
 @property (nonatomic) UIView *statusDot;
 @property (nonatomic) UIButton *menuButton;
 @property (nonatomic) UIButton *activityIndicatorButton;
-@property (nonatomic) UIButton *terminalButton;
 @property (nonatomic, nullable) TerminalViewController *terminalVC;
 @property (nonatomic) uint16_t loadedPort;
 @property (nonatomic) BOOL pageLoaded;
@@ -150,7 +149,7 @@ static UIFont *DSHFont(UIFont *base) {
 - (void)buildControlBar {
     UIView *bar = [UIView new];
     bar.translatesAutoresizingMaskIntoConstraints = NO;
-    bar.backgroundColor = UIColor.clearColor;
+    bar.backgroundColor = [UIColor colorNamed:@"DSHBackground"] ?: UIColor.systemBackgroundColor;
     bar.accessibilityIdentifier = @"dsh.controlbar";
     self.controlBar = bar;
     [self.view addSubview:bar];
@@ -161,19 +160,21 @@ static UIFont *DSHFont(UIFont *base) {
     dot.backgroundColor = UIColor.systemOrangeColor;
     dot.accessibilityIdentifier = @"dsh.statusdot";
     dot.isAccessibilityElement = YES;
-    dot.accessibilityLabel = @"Harness 状态";
+    dot.accessibilityLabel = @"服务状态";
     self.statusDot = dot;
 
     UILabel *title = [UILabel new];
     title.translatesAutoresizingMaskIntoConstraints = NO;
     title.text = @"DSH";
-    title.font = DSHFont([UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightSemibold]);
+    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     title.adjustsFontForContentSizeCategory = YES;
     title.lineBreakMode = NSLineBreakByTruncatingTail;
     [title setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisHorizontal];
-    title.textColor = UIColor.secondaryLabelColor;
+    title.textColor = UIColor.labelColor;
     title.accessibilityIdentifier = @"dsh.title";
+    title.accessibilityTraits |= UIAccessibilityTraitHeader;
     self.titleLabel = title;
+    [self updateControlBarForTraitCollection];
 
     // Mirrors iOS's own privacy indicator: something on the device was just
     // used, here is where to look. Hidden until it has something to say.
@@ -187,13 +188,8 @@ static UIFont *DSHFont(UIFont *base) {
     activity.hidden = YES;
     self.activityIndicatorButton = activity;
 
-    UIButton *terminal = [self barButtonWithSymbol:@"terminal" action:@selector(presentTerminal) identifier:@"dsh.terminal"];
-    terminal.accessibilityLabel = @"终端";
-    terminal.largeContentTitle = @"终端";
-    terminal.showsLargeContentViewer = YES;
-    self.terminalButton = terminal;
-
     UIButton *menu = [self barButtonWithSymbol:@"ellipsis.circle" action:nil identifier:@"dsh.menu"];
+    menu.tintColor = [UIColor colorNamed:@"DSHAccent"] ?: UIColor.systemBlueColor;
     menu.accessibilityLabel = @"更多";
     menu.largeContentTitle = @"更多";
     menu.showsLargeContentViewer = YES;
@@ -201,32 +197,37 @@ static UIFont *DSHFont(UIFont *base) {
     menu.menu = [self buildMenu];
     self.menuButton = menu;
 
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[dot, title, [UIView new], activity, terminal, menu]];
+    const CGFloat spacing = 8;
+    const CGFloat minimumControlSize = 44;
+
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[dot, title, [UIView new], activity, menu]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisHorizontal;
     stack.alignment = UIStackViewAlignmentCenter;
-    stack.spacing = 8;
+    stack.spacing = spacing;
+    [stack setCustomSpacing:0 afterView:title];
     [bar addSubview:stack];
 
-    self.controlBarHeight = [bar.heightAnchor constraintGreaterThanOrEqualToConstant:32];
+    self.controlBarHeight = [bar.heightAnchor constraintGreaterThanOrEqualToConstant:minimumControlSize];
+    // UIStackView collapses the activity button to zero width while hidden.
+    NSLayoutConstraint *activityWidth = [activity.widthAnchor constraintGreaterThanOrEqualToConstant:minimumControlSize];
+    activityWidth.priority = UILayoutPriorityRequired - 1;
     self.view.keyboardLayoutGuide.followsUndockedKeyboard = YES;
     [NSLayoutConstraint activateConstraints:@[
         [bar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [bar.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
         [bar.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
         self.controlBarHeight,
-        [stack.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:12],
-        [stack.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-8],
+        [stack.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:2 * spacing],
+        [stack.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-spacing],
         [stack.topAnchor constraintEqualToAnchor:bar.topAnchor],
         [stack.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
         [dot.widthAnchor constraintEqualToConstant:8],
         [dot.heightAnchor constraintEqualToConstant:8],
-        [activity.widthAnchor constraintGreaterThanOrEqualToConstant:44],
-        [activity.heightAnchor constraintGreaterThanOrEqualToConstant:44],
-        [terminal.widthAnchor constraintGreaterThanOrEqualToConstant:44],
-        [terminal.heightAnchor constraintGreaterThanOrEqualToConstant:44],
-        [menu.widthAnchor constraintGreaterThanOrEqualToConstant:44],
-        [menu.heightAnchor constraintGreaterThanOrEqualToConstant:44],
+        activityWidth,
+        [activity.heightAnchor constraintGreaterThanOrEqualToConstant:minimumControlSize],
+        [menu.widthAnchor constraintGreaterThanOrEqualToConstant:minimumControlSize],
+        [menu.heightAnchor constraintGreaterThanOrEqualToConstant:minimumControlSize],
 
         [self.webView.topAnchor constraintEqualToAnchor:bar.bottomAnchor],
         [self.webView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -243,23 +244,21 @@ static UIFont *DSHFont(UIFont *base) {
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
     if (previousTraitCollection == nil) return;
-    if (previousTraitCollection.preferredContentSizeCategory != self.traitCollection.preferredContentSizeCategory)
+    if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory])
         [self updateControlBarForTraitCollection];
 }
 
-/// At accessibility text sizes the top bar folds 终端 into the ⋯ menu (which
-/// already carries the same item) so the title and status never truncate.
 - (void)updateControlBarForTraitCollection {
-    BOOL bigType = UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory)
-                || [self.traitCollection.preferredContentSizeCategory isEqualToString:UIContentSizeCategoryExtraLarge];
-    self.terminalButton.hidden = bigType;
+    UIContentSizeCategory category = self.traitCollection.preferredContentSizeCategory;
+    BOOL largeText = UIContentSizeCategoryCompareToCategory(category, UIContentSizeCategoryExtraLarge) != NSOrderedAscending;
+    self.titleLabel.numberOfLines = largeText ? 2 : 1;
 }
 
 - (UIButton *)barButtonWithSymbol:(NSString *)symbol action:(nullable SEL)action identifier:(NSString *)identifier {
     UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration];
-    conf.image = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightMedium]];
-    conf.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 8);
-    conf.baseForegroundColor = UIColor.secondaryLabelColor;
+    conf.image = [UIImage systemImageNamed:symbol];
+    conf.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+    conf.contentInsets = NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
     UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     button.accessibilityIdentifier = identifier;
@@ -341,7 +340,6 @@ static UIFont *DSHFont(UIFont *base) {
 
     // Before the guest is up, the boot coordinator owns the overlay.
     DSHBootCoordinator *boot = DSHBootCoordinator.shared;
-    self.terminalButton.enabled = boot.phase == DSHBootPhaseReady;
     if (boot.phase != DSHBootPhaseReady) {
         if (boot.phase == DSHBootPhaseFailed) {
             [self.overlay showFailure:boot.statusMessage];
@@ -594,22 +592,37 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSURL *url = action.request.URL;
-    if (webView != self.webView) {
-        // Allow OAuth/login popups to navigate external http(s) authorization pages in-app.
+    BOOL isPopup = webView != self.webView;
+    if (url == nil) {
+        decisionHandler(isPopup ? WKNavigationActionPolicyCancel : WKNavigationActionPolicyAllow);
+        return;
+    }
+    NSString *scheme = url.scheme.lowercaseString;
+    NSString *host = url.host.lowercaseString;
+    BOOL isHTTP = [scheme isEqualToString:@"http"];
+    BOOL isHTTPS = [scheme isEqualToString:@"https"];
+    BOOL isLoopback = [host isEqualToString:@"localhost"] || [host isEqualToString:@"127.0.0.1"];
+    // Popups share cookies with the harness page, so only https (OAuth
+    // providers), loopback http (local callbacks) and inert schemes may
+    // navigate in-app; file/custom schemes are blocked.
+    if ([scheme isEqualToString:@"about"] || [scheme isEqualToString:@"blob"] ||
+        [scheme isEqualToString:@"data"] ||
+        ((isHTTP || isHTTPS) && [self isHarnessURL:url]) ||
+        (isPopup && (isHTTPS || (isHTTP && isLoopback)))) {
         decisionHandler(WKNavigationActionPolicyAllow);
         return;
     }
-    if (url == nil || [self isHarnessURL:url] || [url.scheme isEqualToString:@"about"] || [url.scheme isEqualToString:@"blob"] || [url.scheme isEqualToString:@"data"]) {
-        decisionHandler(WKNavigationActionPolicyAllow);
-        return;
-    }
-    // External links from the main harness page open in Safari.
-    if ([url.scheme hasPrefix:@"http"] || [url.scheme isEqualToString:@"mailto"]) {
+    if ([scheme isEqualToString:@"mailto"] ||
+        (isPopup && [scheme isEqualToString:@"tel"]) ||
+        (!isPopup && (isHTTP || isHTTPS))) {
+        // External links from the main harness page open in Safari.
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
-        decisionHandler(WKNavigationActionPolicyCancel);
-        return;
+    } else {
+        [DSHHarness.shared.log append:[NSString stringWithFormat:
+            @"[dsh-ios] blocked %@ navigation scheme=%@ host=%@",
+            isPopup ? @"popup" : @"main", scheme ?: @"", host ?: @""]];
     }
-    decisionHandler(WKNavigationActionPolicyAllow);
+    decisionHandler(WKNavigationActionPolicyCancel);
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
@@ -670,7 +683,7 @@ static const NSTimeInterval kActivityIndicatorVisible = 6;
         [self webViewDidClose:webView];
         return;
     }
-    [DSHHarness.shared.log append:@"[dsh-ios] web content process terminated; reloading"];
+    [DSHHarness.shared.log appendCritical:@"[dsh-ios] web content process terminated; reloading"];
     self.pageLoaded = NO;
     if (DSHHarness.shared.state == DSHHarnessStateReady)
         [self loadHarness];

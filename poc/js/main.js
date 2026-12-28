@@ -26,6 +26,11 @@ const state = {
   tokenCaptured: false,
 };
 let tokenUrl = null;
+const logRing = [];
+function pushLog(level, text) {
+  logRing.push(`[${new Date().toISOString()}] ${level}: ${redact(text).slice(0, 500)}`);
+  if (logRing.length > 80) logRing.shift();
+}
 
 function redact(text) {
   return String(text).replace(/([?&]token=)[^&\s'"]+/gi, '$1<redacted>');
@@ -52,6 +57,7 @@ for (const level of ['log', 'info', 'warn', 'error']) {
   const original = console[level].bind(console);
   console[level] = (...args) => {
     for (const arg of args) scanForTokenUrl(arg);
+    pushLog(level, args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
     original(...args.map((arg) => (typeof arg === 'string' ? redact(arg) : arg)));
   };
 }
@@ -95,6 +101,8 @@ function diag() {
       workspaceDir,
     },
     features: {},
+    elapsedMs: Date.now() - t0,
+    logs: logRing.slice(-40),
   };
   const probe = (name, fn) => {
     try { out.features[name] = fn(); } catch (e) { out.features[name] = 'ERR ' + e.message; }
@@ -249,8 +257,10 @@ async function bootDsh() {
     '--no-open',
   ];
 
-  pollReady(Date.now() + 120000);
+  pollReady(Date.now() + 300000);
+  console.log('importing dsh bin…');
   await import(pathToFileURL(binPath).href);
+  console.log('dsh bin import resolved');
 }
 
 process.on('unhandledRejection', (err) => {

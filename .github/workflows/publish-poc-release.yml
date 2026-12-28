@@ -11,15 +11,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Download PoC artifacts from run 52235127292
+      - name: Download PoC artifacts from run 52287190907
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52235127292 --repo xiaozl06109-afk/dsh-ios --name DshPoc-unsigned-ipa --dir ipa
-          gh run download 52235127292 --repo xiaozl06109-afk/dsh-ios --name DshPoc-bundle-manifest --dir manifest
+          gh run download 52287190907 --repo xiaozl06109-afk/dsh-ios --name DshPoc-unsigned-ipa --dir ipa
+          gh run download 52287190907 --repo xiaozl06109-afk/dsh-ios --name DshPoc-bundle-manifest --dir manifest
           ls -lh ipa manifest
       - name: Create prerelease with IPA
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create poc-nodemobile-build3-20261228 ipa/DshPoc-unsigned.ipa manifest/bundle-manifest.json --repo xiaozl06109-afk/dsh-ios --target poc-nodemobile --prerelease --title "PoC NodeMobile build #3 (unsigned, device test)" --notes "Stage-0 NodeMobile PoC, CI run #3 (macos-26-intel). Unsigned IPA for self-signing and real-device test: landing redirect, /diag, cold start, key entry, real conversation, persistence, 30-min stability. Bundle: @deepseek-ai/dsh 0.3.0-rc.5 exact pin, NodeMobile Node 24.24.0. Artifact zip sha256: 8ec73deeb75a54c3c2ef6e3dcfab0235310ffdea7284ea7ad21a801e50a78239. Run: https://github.com/xiaozl06109-afk/dsh-ios/actions/runs/52235127292"
+          gh release create poc-nodemobile-build6-20261228 ipa/DshPoc-unsigned.ipa manifest/bundle-manifest.json --repo xiaozl06109-afk/dsh-ios --target poc-nodemobile --prerelease --title "PoC NodeMobile build #6 (unsigned, diag logs)" --notes "Stage-0 NodeMobile PoC build #6 with diag log ring. Build #3 on device: Node v24.24.0 booted in 514ms, RSS ~85MB, but dsh web stayed in starting with error null. This build adds redacted logs + elapsedMs to /diag and a 300s ready timeout. Bundle: @deepseek-ai/dsh 0.3.0-rc.5 exact pin, NodeMobile Node 24.24.0. Run: https://github.com/xiaozl06109-afk/dsh-ios/actions/runs/52287190907"

@@ -6,9 +6,33 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Setup Node for dsh bundle assembly
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Assemble dsh bundle in CI
+        run: sh poc/scripts/build-dsh-bundle.sh
+      - name: Show dsh bundle manifest
+        if: always()
+        run: |
+          if [ -f poc/js/dsh-bundle/bundle-manifest.json ]; then
+            cat poc/js/dsh-bundle/bundle-manifest.json
+            du -sh poc/js/dsh-bundle || true
+            find poc/js/dsh-bundle -type f | wc -l
+          else
+            echo "bundle manifest missing"
+          fi
+      - name: Upload dsh bundle manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DshPoc-bundle-manifest
+          path: poc/js/dsh-bundle/bundle-manifest.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Fetch pinned NodeMobile
         run: sh poc/scripts/fetch-nodemobile.sh
       - name: Install XcodeGen

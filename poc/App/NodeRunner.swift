@@ -19,6 +19,8 @@ final class NodeRunner: ObservableObject {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
         setenv("HOME", docs, 1)
         setenv("DSH_HOME", docs + "/.dsh", 1)
+        setenv("DSH_WORKSPACE", docs + "/workspace", 1)
+        setenv("DSH_PORT", "18788", 1)
         setenv("NODE_COMPILE_CACHE", NSTemporaryDirectory() + "node-compile-cache", 1)
         setenv("NODE_COMPILE_CACHE_PORTABLE", "1", 1)
         let entry = jsDir + "/main.js"

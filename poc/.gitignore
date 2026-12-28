@@ -1,3 +1,5 @@
 Vendor/
 build/
 *.xcodeproj/
+.bundle-staging/
+js/dsh-bundle/

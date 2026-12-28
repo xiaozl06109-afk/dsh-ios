@@ -1,0 +1,59 @@
+# DRAFT - not enabled. Move to repo .github/workflows/poc-build.yml after user approval.
+# When enabling, keep this file and the root workflow in sync: bundle assembly
+# must run before xcodegen/build so poc/js/dsh-bundle is inside the app.
+name: PoC NodeMobile unsigned IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node for dsh bundle assembly
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Assemble dsh bundle in CI
+        run: sh poc/scripts/build-dsh-bundle.sh
+      - name: Show dsh bundle manifest
+        if: always()
+        run: |
+          if [ -f poc/js/dsh-bundle/bundle-manifest.json ]; then
+            cat poc/js/dsh-bundle/bundle-manifest.json
+            du -sh poc/js/dsh-bundle || true
+            find poc/js/dsh-bundle -type f | wc -l
+          else
+            echo "bundle manifest missing"
+          fi
+      - name: Upload dsh bundle manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DshPoc-bundle-manifest
+          path: poc/js/dsh-bundle/bundle-manifest.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Fetch pinned NodeMobile
+        run: sh poc/scripts/fetch-nodemobile.sh
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: cd poc && xcodegen generate
+      - name: Build unsigned
+        run: |
+          xcodebuild -project poc/DshPoc.xcodeproj -scheme DshPoc -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath poc/build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          APP=$(find poc/build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP"; mkdir -p Payload; cp -R "$APP" Payload/
+          zip -qry DshPoc-unsigned.ipa Payload; ls -lh DshPoc-unsigned.ipa; shasum -a 256 DshPoc-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DshPoc-unsigned-ipa
+          path: DshPoc-unsigned.ipa
+          retention-days: 7
